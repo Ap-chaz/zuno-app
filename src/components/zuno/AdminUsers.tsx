@@ -5,7 +5,7 @@ import { PhoneFrame } from "@/components/zuno/PhoneFrame";
 import { TopBar } from "@/components/zuno/TopBar";
 import { adminLogout } from "@/lib/admin-auth";
 import { errorMessage } from "@/lib/api/client";
-import { useAdminUsers, useSetListing, useSetTier, useSuspend, useUnsuspend } from "@/hooks/queries/useAdmin";
+import { useAdminUsers, useSetListing, useSetTier, useSetRole, useSuspend, useUnsuspend } from "@/hooks/queries/useAdmin";
 import type { AdminUser } from "@/services/admin.service";
 
 export function AdminUsers({ role, title }: { role: "buyer" | "seller"; title: string }) {
@@ -38,7 +38,8 @@ function UserRow({ u }: { u: AdminUser }) {
   const unsuspend = useUnsuspend();
   const setTier = useSetTier();
   const setListing = useSetListing();
-  const busy = suspend.isPending || unsuspend.isPending || setTier.isPending || setListing.isPending;
+  const setRole = useSetRole();
+  const busy = suspend.isPending || unsuspend.isPending || setTier.isPending || setListing.isPending || setRole.isPending;
   const suspended = !u.active;
   const onErr = (e: unknown) => toast.error(errorMessage(e));
 
@@ -53,6 +54,11 @@ function UserRow({ u }: { u: AdminUser }) {
     const listed = !u.verified;
     if (!confirm(listed ? `Show ${u.businessName || u.name} in the Verified Sellers directory?` : `Hide ${u.businessName || u.name} from the Verified Sellers directory?`)) return;
     setListing.mutate({ id: u.id, listed }, { onSuccess: () => toast.success(listed ? "Seller is now listed." : "Seller hidden from directory."), onError: onErr });
+  };
+  const toggleRole = () => {
+    const newRole = u.role === "buyer" ? "seller" : "buyer";
+    if (!confirm(`Change ${u.name}'s account role to ${newRole.toUpperCase()}?`)) return;
+    setRole.mutate({ id: u.id, role: newRole }, { onSuccess: () => toast.success(`Account role changed to ${newRole}.`), onError: onErr });
   };
   const doTier = () => {
     const notes = prompt("Tier 2 raises this seller's deal limit to Ksh 1,000,000. Note what you verified (e.g. business registration, KRA PIN):");
@@ -79,6 +85,9 @@ function UserRow({ u }: { u: AdminUser }) {
       </div>
       {suspended && <p className="mt-2 text-xs text-destructive">Suspended: {u.suspensionReason ?? "—"}{u.suspendedUntil ? ` until ${new Date(u.suspendedUntil).toLocaleDateString("en-GB")}` : ""}</p>}
       <div className="mt-3 flex gap-2">
+        <button type="button" disabled={busy} onClick={toggleRole} className="h-9 flex-1 rounded-lg border border-border bg-surface text-xs font-semibold hover:bg-surface-2 disabled:opacity-50">
+          {u.role === "buyer" ? "Promote to Seller" : "Make Buyer"}
+        </button>
         {u.role === "seller" && (
           <button type="button" disabled={busy} onClick={toggleListing} className="h-9 flex-1 rounded-lg bg-gold/15 text-xs font-semibold text-gold disabled:opacity-50">
             {u.verified ? "Hide from directory" : "Verify & list"}</button>

@@ -85,6 +85,10 @@ export const adminService = {
     if (env.useMockApi) return mockResolve(undefined);
     await apiClient.post(`/admin/users/${userId}/listing`, { listed });
   },
+  async setRole(userId: string, role: "buyer" | "seller") {
+    if (env.useMockApi) return mockResolve(undefined);
+    await apiClient.post(`/admin/users/${userId}/role`, { role });
+  },
   async suspend(userId: string, reason: string, days: number) {
     if (env.useMockApi) return mockResolve(undefined);
     await apiClient.post(`/admin/users/${userId}/suspend`, { reason, days });
