@@ -665,11 +665,12 @@ def review_kyc(submission_id):
             submission['seller_id']
         ))
 
-        # Update user — award verified badge and increase tier
+        # Update user — award verified badge, activate seller role, and increase tier
         cursor.execute("""
             UPDATE users SET
                 verification_status = 'VERIFIED',
                 is_verified = TRUE,
+                role = IF(role = 'admin', 'admin', 'seller'),
                 seller_tier = 1,
                 verified_at = %s,
                 verification_notes = %s
@@ -679,6 +680,7 @@ def review_kyc(submission_id):
             data.get('review_notes', 'Documents verified.'),
             submission['seller_id']
         ))
+        cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (submission['seller_id'],))
 
         mysql.connection.commit()
         cursor.close()
@@ -1014,3 +1016,31 @@ def set_seller_listing(user_id):
     mysql.connection.commit()
     cursor.close()
     return jsonify({'message': 'Seller listed.' if listed else 'Seller hidden.', 'user_id': user_id, 'listed': listed}), 200
+
+
+@admin_bp.route('/users/<int:user_id>/role', methods=['POST'])
+@jwt_required()
+@require_admin
+def set_user_role(user_id):
+    """POST /api/admin/users/<id>/role  {"role": "seller"|"buyer"}
+    Admin switches a user between buyer and seller."""
+    data = request.get_json(silent=True) or {}
+    new_role = (data.get('role') or '').lower()
+    if new_role not in ('buyer', 'seller'):
+        return jsonify({'error': "role must be 'buyer' or 'seller'"}), 400
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT id, role FROM users WHERE id = %s", (user_id,))
+    user = cursor.fetchone()
+    if not user:
+        cursor.close()
+        return jsonify({'error': 'User not found'}), 404
+    if user['role'] == 'admin':
+        cursor.close()
+        return jsonify({'error': 'Cannot change role of an admin'}), 400
+    cursor.execute("UPDATE users SET role = %s WHERE id = %s", (new_role, user_id))
+    if new_role == 'seller':
+        cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (user_id,))
+    mysql.connection.commit()
+    cursor.close()
+    return jsonify({'message': f'User role updated to {new_role}.', 'user_id': user_id, 'role': new_role}), 200
+

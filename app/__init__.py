@@ -108,6 +108,17 @@ def _ensure_schema():
                     VALUES (%s, %s, %s, TRUE, %s, 'admin', TRUE, TRUE, TRUE, 'VERIFIED')
                 """, (seed_name, seed_phone, seed_email, pw_hash))
 
+        # Ensure verified sellers or specific accounts have seller role and reputation profile
+        cur.execute("""
+            UPDATE users
+            SET role = 'seller', is_verified = TRUE, seller_tier = 1
+            WHERE (email = 'vincentmwaniki11@gmail.com' OR phone_number = '+254143017541')
+        """)
+        cur.execute("""
+            INSERT IGNORE INTO seller_reputation (seller_id)
+            SELECT id FROM users WHERE role = 'seller'
+        """)
+
         cur.close()
         conn.close()
     except Exception as e:

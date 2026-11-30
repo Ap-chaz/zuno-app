@@ -529,6 +529,11 @@ def update_profile():
         if field in data and data[field] is not None:
             updates[field] = str(data[field]).strip()
 
+    # Allow switching between buyer and seller roles (never to admin)
+    req_role = (data.get('role') or '').lower()
+    if req_role in ('buyer', 'seller'):
+        updates['role'] = req_role
+
     if not updates:
         return jsonify({'error': 'No valid fields to update'}), 400
 
@@ -548,6 +553,8 @@ def update_profile():
             f"UPDATE users SET {set_clause} WHERE id = %s",
             values
         )
+        if updates.get('role') == 'seller':
+            cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (user_id,))
         mysql.connection.commit()
     except Exception:
         mysql.connection.rollback()
