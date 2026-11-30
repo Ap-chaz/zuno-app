@@ -40,6 +40,13 @@ from app.services.sms import (
     send_refund_notification,
     send_sms
 )
+from app.services.paystack import (
+    is_paystack_configured,
+    initialize_payment as paystack_init,
+    charge_mpesa as paystack_charge_mpesa,
+    verify_payment as paystack_verify,
+    verify_webhook_signature as paystack_verify_sig
+)
 
 payments_bp = Blueprint('payments', __name__)
 
@@ -140,6 +147,53 @@ def initiate_payment():
                    429, 'ALREADY_SENT')
     _last_push[txn['id']] = now
 
+    # ── PAYSTACK GATEWAY (When configured) ────────────────────
+    if is_paystack_configured():
+        buyer_email = user.get('email') or f"buyer_{txn['id'].lower()}@escrowzuno.co.ke"
+        init_res = paystack_init(buyer_email, txn['buyer_pays'], txn['id'])
+        if not init_res['success']:
+            _last_push.pop(txn['id'], None)
+            return err(init_res.get('error', 'Paystack payment initialization failed'), 502, 'PAYSTACK_ERROR')
+
+        reference = init_res['reference']
+        auth_url = init_res['authorization_url']
+
+        # Attempt direct M-Pesa STK push via Paystack Charge
+        charge_res = paystack_charge_mpesa(buyer_email, txn['buyer_pays'], pay_phone, txn['id'])
+
+        cursor = mysql.connection.cursor()
+        cursor.execute("UPDATE transactions SET mpesa_checkout_id = %s WHERE id = %s",
+                       (reference, txn['id']))
+        cursor.execute(
+            "INSERT INTO mpesa_events (kind, reference, payload) VALUES ('PAYSTACK_INIT', %s, %s)",
+            (reference, json.dumps({
+                'transaction_id': txn['id'],
+                'amount': int(txn['buyer_pays']),
+                'phone': pay_phone,
+                'email': buyer_email,
+                'reference': reference,
+                'charge_status': charge_res.get('status')
+            }))
+        )
+        mysql.connection.commit()
+        cursor.close()
+
+        log_transaction_action(
+            txn['id'], action='PAYSTACK_INITIATED', performed_by=str(user['id']),
+            details=f"Ref: {reference}")
+
+        instruction = 'Check your phone and enter your M-Pesa PIN, or use the checkout link to complete payment.'
+        return jsonify({
+            'message': 'Payment initiated via Paystack.',
+            'transaction_id': txn['id'],
+            'amount': int(txn['buyer_pays']),
+            'reference': reference,
+            'authorization_url': auth_url,
+            'gateway': 'paystack',
+            'instruction': instruction
+        }), 200
+
+    # ── SAFARICOM DARAJA STK PUSH (Default / Fallback) ────────
     result = initiate_stk_push(
         phone_number=pay_phone,
         amount=txn['buyer_pays'],
@@ -509,7 +563,29 @@ def check_payment_status(transaction_id):
 
     if txn['status'] == 'PENDING':
         cursor.close()
-        txn = _reconcile_pending(txn) or txn
+        if is_paystack_configured():
+            cursor = mysql.connection.cursor()
+            cursor.execute(
+                "SELECT reference FROM mpesa_events WHERE kind = 'PAYSTACK_INIT' "
+                "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.transaction_id')) = %s "
+                "ORDER BY id DESC LIMIT 1", (txn['id'],)
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            ref = row['reference'] if row else txn.get('mpesa_checkout_id')
+            if ref:
+                p_data = paystack_verify(ref)
+                if p_data and p_data.get('status') == 'success':
+                    paid_amount = float(p_data.get('amount', 0)) / 100
+                    cursor = mysql.connection.cursor()
+                    _fund_transaction(cursor, txn, ref, paid_amount)
+                    cursor = mysql.connection.cursor()
+                    cursor.execute("SELECT * FROM transactions WHERE id = %s", (transaction_id,))
+                    txn = cursor.fetchone()
+                    cursor.close()
+
+        if txn['status'] == 'PENDING':
+            txn = _reconcile_pending(txn) or txn
         cursor = mysql.connection.cursor()
 
     # Latest failed attempt (only if it is newer than the latest push), so the
@@ -540,3 +616,46 @@ def check_payment_status(transaction_id):
         'is_paid': txn['status'] in paid_states and txn['funded_at'] is not None,
         'last_failure': last_failure
     }), 200
+
+
+# ══════════════════════════════════════════════════════════════
+# ENDPOINT 5 - PAYSTACK WEBHOOK
+# ══════════════════════════════════════════════════════════════
+
+@payments_bp.route('/paystack/webhook', methods=['POST'])
+def paystack_webhook():
+    """
+    Paystack webhook callback for confirming payments.
+    Secured by HMAC SHA512 signature in 'x-paystack-signature'.
+    """
+    signature = request.headers.get('x-paystack-signature', '')
+    if not paystack_verify_sig(request.data, signature):
+        log_security_event('PAYSTACK_WEBHOOK_INVALID_SIG', 'Invalid Paystack webhook signature')
+        return jsonify({'status': 'invalid signature'}), 400
+
+    payload = request.get_json(silent=True) or {}
+    event = payload.get('event')
+    _store_event('PAYSTACK_WEBHOOK', payload.get('data', {}).get('reference', 'unknown'), payload)
+
+    if event == 'charge.success':
+        data = payload.get('data', {})
+        reference = data.get('reference')
+        amount_paid = float(data.get('amount', 0)) / 100
+        metadata = data.get('metadata') or {}
+        txn_id = metadata.get('transaction_id')
+
+        cursor = mysql.connection.cursor()
+        if txn_id:
+            cursor.execute("SELECT * FROM transactions WHERE id = %s", (txn_id,))
+        else:
+            cursor.execute("SELECT * FROM transactions WHERE mpesa_checkout_id = %s", (reference,))
+        txn = cursor.fetchone()
+
+        if txn:
+            _fund_transaction(cursor, txn, reference, amount_paid)
+        else:
+            cursor.close()
+            log_security_event('PAYSTACK_TXN_NOT_FOUND', f"No txn found for ref {reference}")
+
+    return jsonify({'status': 'success'}), 200
+
