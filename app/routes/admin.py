@@ -888,6 +888,38 @@ def retry_payout(payout_id):
     return jsonify({'message': 'Payout re-queued.', 'payout_id': payout_id}), 200
 
 
+@admin_bp.route('/payouts/<int:payout_id>/mark-paid', methods=['POST'])
+@jwt_required()
+@require_admin
+def mark_payout_paid(payout_id):
+    """
+    POST /api/admin/payouts/<payout_id>/mark-paid
+    Body: { "reference"?: "SLX1234567" }
+    Manually mark a failed or stuck payout as COMPLETED when paid outside the automated B2C queue.
+    """
+    data = request.get_json(silent=True) or {}
+    ref = (data.get('reference') or '').strip() or f"MANUAL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT id, status FROM payouts WHERE id = %s", (payout_id,))
+    row = cursor.fetchone()
+    if not row:
+        cursor.close()
+        return err('Payout not found', 404, 'NOT_FOUND')
+    if row['status'] == 'COMPLETED':
+        cursor.close()
+        return err('Payout is already completed.', 400, 'BAD_STATE')
+    now = datetime.now()
+    cursor.execute("""
+        UPDATE payouts
+        SET status = 'COMPLETED', mpesa_reference = %s, completed_at = %s, failure_reason = NULL
+        WHERE id = %s
+    """, (ref, now, payout_id))
+    mysql.connection.commit()
+    cursor.close()
+    return jsonify({'message': 'Payout marked as paid.', 'payout_id': payout_id, 'reference': ref}), 200
+
+
+
 # ══════════════════════════════════════════════════════════════
 # ENDPOINT 11 — ALL TRANSACTIONS (admin overview)
 # ══════════════════════════════════════════════════════════════
