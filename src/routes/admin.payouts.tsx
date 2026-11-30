@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { LogOut, Loader2, RefreshCw, Check, AlertTriangle } from "lucide-react";
+import { LogOut, Loader2, RefreshCw, Check, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { PhoneFrame } from "@/components/zuno/PhoneFrame";
 import { TopBar } from "@/components/zuno/TopBar";
 import { AdminGate } from "@/components/zuno/AdminGate";
 import { adminLogout } from "@/lib/admin-auth";
 import { errorMessage } from "@/lib/api/client";
-import { useAdminPayouts, useRetryPayout } from "@/hooks/queries/useAdmin";
+import { useAdminPayouts, useRetryPayout, useMarkPayoutPaid } from "@/hooks/queries/useAdmin";
 import type { AdminPayout } from "@/services/admin.service";
 
 export const Route = createFileRoute("/admin/payouts")({
@@ -69,11 +69,21 @@ function AdminPayouts() {
 
 function Row({ p }: { p: AdminPayout }) {
   const retry = useRetryPayout();
+  const markPaid = useMarkPayoutPaid();
+  const busy = retry.isPending || markPaid.isPending;
   const needsReview = p.status === "NEEDS_REVIEW";
   const doRetry = () => {
     if (needsReview && !confirm("Open the M-Pesa portal and confirm this payment was NOT sent. Retrying a payment that already went out will pay twice. Continue?")) return;
     retry.mutate({ id: p.id, confirmedNotPaid: needsReview }, {
       onSuccess: () => toast.success("Re-queued. It will be sent shortly."),
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+  const doMarkPaid = () => {
+    const ref = prompt(`Confirm that you sent ${fmt(p.amount)} to ${p.phone} via M-Pesa.\n\nEnter M-Pesa reference code (e.g. SLX1234567) or leave blank for auto-timestamp:`);
+    if (ref === null) return;
+    markPaid.mutate({ id: p.id, reference: ref.trim() || undefined }, {
+      onSuccess: () => toast.success("Payout marked as Paid."),
       onError: (e) => toast.error(errorMessage(e)),
     });
   };
@@ -91,10 +101,16 @@ function Row({ p }: { p: AdminPayout }) {
       </p>
       {p.failureReason && <p className="mt-1 flex items-start gap-1 text-xs text-destructive"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{p.failureReason}</p>}
       {(p.status === "FAILED" || needsReview) && (
-        <button type="button" disabled={retry.isPending} onClick={doRetry}
-          className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-gold text-xs font-semibold text-gold-foreground disabled:opacity-50">
-          {retry.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Retry payout
-        </button>
+        <div className="mt-3 flex gap-2">
+          <button type="button" disabled={busy} onClick={doRetry}
+            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-gold text-xs font-semibold text-gold-foreground disabled:opacity-50">
+            {retry.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Retry auto
+          </button>
+          <button type="button" disabled={busy} onClick={doMarkPaid}
+            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-success/30 bg-success/15 text-xs font-semibold text-success hover:bg-success/25 disabled:opacity-50">
+            {markPaid.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Mark Paid
+          </button>
+        </div>
       )}
       {p.status === "COMPLETED" && <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-success"><Check className="h-3.5 w-3.5" /> Paid</p>}
     </article>

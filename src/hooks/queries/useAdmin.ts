@@ -28,3 +28,4 @@ export const useSetRole = () => useAdminMutation((a: { id: string; role: "buyer"
 export const useSuspend = () => useAdminMutation((a: { id: string; reason: string; days: number }) => adminService.suspend(a.id, a.reason, a.days));
 export const useUnsuspend = () => useAdminMutation((id: string) => adminService.unsuspend(id));
 export const useRetryPayout = () => useAdminMutation((a: { id: string; confirmedNotPaid?: boolean }) => adminService.retryPayout(a.id, a.confirmedNotPaid));
+export const useMarkPayoutPaid = () => useAdminMutation((a: { id: string; reference?: string }) => adminService.markPayoutPaid(a.id, a.reference));

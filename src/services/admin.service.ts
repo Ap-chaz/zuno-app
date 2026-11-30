@@ -112,6 +112,10 @@ export const adminService = {
     if (env.useMockApi) return mockResolve(undefined);
     await apiClient.post(`/admin/payouts/${id}/retry`, { confirmed_not_paid: confirmedNotPaid });
   },
+  async markPayoutPaid(id: string, reference?: string) {
+    if (env.useMockApi) return mockResolve(undefined);
+    await apiClient.post(`/admin/payouts/${id}/mark-paid`, { reference });
+  },
 
   async transactions(status?: string, q?: string): Promise<AdminTransaction[]> {
     if (env.useMockApi) return mockResolve([]);
