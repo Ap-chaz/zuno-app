@@ -197,13 +197,17 @@ export const transactionsService = {
   },
 
   /** Buyer: ask M-Pesa to send the PIN prompt to this phone. The amount comes from the server. */
-  async pay(id: string, mpesaPhone: string): Promise<void> {
+  async pay(id: string, mpesaPhone: string): Promise<{ authorization_url?: string; gateway?: string; instruction?: string; message?: string }> {
     if (env.useMockApi) {
       const found = MOCK_TRANSACTIONS.find((t) => t.id === id);
       if (found) found.status = "Funded";
-      return mockResolve<void>(undefined, 1200);
+      return mockResolve({ message: "Mock payment initiated" }, 1200);
     }
-    await apiClient.post("/payments/initiate", { transaction_id: id, mpesa_phone: mpesaPhone });
+    const res = await apiClient.post<{ authorization_url?: string; gateway?: string; instruction?: string; message?: string }>(
+      "/payments/initiate",
+      { transaction_id: id, mpesa_phone: mpesaPhone }
+    );
+    return res;
   },
 
   async paymentStatus(id: string): Promise<PaymentStatus> {

@@ -33,6 +33,7 @@ function PayPage() {
   const { user } = useAuth();
   const [phone, setPhone] = useState("");
   const [phase, setPhase] = useState<Phase>("form");
+  const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const sending = useRef(false);
@@ -104,8 +105,11 @@ function PayPage() {
     setSendingUi(true);
     setMessage(null);
     try {
-      await transactionsService.pay(tx.id, phone);
-      toast.info("Check your phone and enter your M-Pesa PIN.");
+      const res = await transactionsService.pay(tx.id, phone);
+      if (res?.authorization_url) {
+        setAuthUrl(res.authorization_url);
+      }
+      toast.info(res?.instruction || "Check your phone and enter your M-Pesa PIN.");
       startPolling();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Payment couldn't be started. Please try again.");
@@ -193,8 +197,22 @@ function PayPage() {
         </button>
         {(sendingUi || phase === "waiting") && (
           <p className="-mt-3 mb-6 px-1 text-center text-[11px] text-muted-foreground">
-            {sendingUi ? "This can take up to 30 seconds. Please don't tap again." : "Waiting for M-Pesa to confirm. Don't leave this page."}
+            {sendingUi ? "This can take up to 30 seconds. Please don't tap again." : "Waiting for payment confirmation. Don't leave this page."}
           </p>
+        )}
+
+        {authUrl && (
+          <div className="mb-6 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-center">
+            <p className="text-xs text-muted-foreground">Prefer to pay using Card or on the Paystack web page?</p>
+            <a
+              href={authUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2.5 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
+            >
+              Open Paystack Checkout (Card / M-Pesa)
+            </a>
+          </div>
         )}
       </div>
     </div>
