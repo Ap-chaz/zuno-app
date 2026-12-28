@@ -743,7 +743,37 @@ def intasend_webhook():
         return jsonify({'status': 'invalid challenge'}), 403
 
     invoice_id = payload.get('invoice_id')
-    _store_event('INTASEND_WEBHOOK', invoice_id or 'unknown', payload)
+    tracking_id = payload.get('tracking_id') or payload.get('file_id')
+    topic = str(payload.get('topic') or '').lower()
+    _store_event('INTASEND_WEBHOOK', invoice_id or tracking_id or 'unknown', payload)
+
+    # Handle IntaSend Send Money (B2C payout) webhook events
+    if tracking_id and ('send_money' in topic or 'reversal' in topic or not invoice_id):
+        tx_list = payload.get('transactions') if isinstance(payload.get('transactions'), list) else []
+        batch_status = str(payload.get('status') or payload.get('state') or '').upper()
+        tx_status = str((tx_list[0] or {}).get('status') or batch_status).upper() if tx_list else batch_status
+        receipt = (tx_list[0] or {}).get('transaction_id') or (tx_list[0] or {}).get('mpesa_reference') or tracking_id if tx_list else tracking_id
+
+        cursor = mysql.connection.cursor()
+        cursor.execute("SELECT * FROM payouts WHERE conversation_id = %s LIMIT 1", (tracking_id,))
+        payout = cursor.fetchone()
+        if payout:
+            if tx_status in ('COMPLETE', 'COMPLETED', 'SUCCESS', 'BP101'):
+                cursor.execute("""
+                    UPDATE payouts SET status = 'COMPLETED', mpesa_receipt = %s,
+                           completed_at = %s, failure_reason = NULL
+                    WHERE id = %s AND status IN ('PENDING', 'PROCESSING', 'NEEDS_REVIEW', 'FAILED')
+                """, (str(receipt)[:64], datetime.now(), payout['id']))
+                mysql.connection.commit()
+            elif tx_status in ('FAILED', 'CANCELLED', 'CANCELED', 'REVERSED', 'BP104', 'BP105'):
+                reason = payload.get('failed_reason') or payload.get('status_description') or f"IntaSend payout {tx_status}"
+                cursor.execute("""
+                    UPDATE payouts SET status = 'FAILED', failure_reason = %s
+                    WHERE id = %s AND status IN ('PENDING', 'PROCESSING', 'NEEDS_REVIEW')
+                """, (str(reason)[:500], payout['id']))
+                mysql.connection.commit()
+        cursor.close()
+        return jsonify({'status': 'success'}), 200
 
     state = str(payload.get('state') or '').upper()
     verified_inv = intasend_verify(invoice_id) if invoice_id else None

@@ -129,7 +129,8 @@ def process_pending_payouts(app):
     """
     with app.app_context():
         from app import mysql
-        from app.services.mpesa import send_b2c_payment
+        from app.services.mpesa import send_b2c_payment as mpesa_b2c
+        from app.services.intasend import is_intasend_configured, send_b2c_payment as intasend_b2c
 
         with job_lock('payouts') as got:
             if not got:
@@ -160,12 +161,20 @@ def process_pending_payouts(app):
                 payout = cursor.fetchone()
                 mysql.connection.commit()
 
-                result = send_b2c_payment(
-                    phone_number=payout['mpesa_number'],
-                    amount=payout['amount'],
-                    transaction_id=payout['transaction_id'],
-                    remarks=f"Zuno {payout['payout_type']} {payout['transaction_id']}",
-                    originator_conversation_id=originator_id)
+                if is_intasend_configured():
+                    result = intasend_b2c(
+                        phone_number=payout['mpesa_number'],
+                        amount_kes=payout['amount'],
+                        transaction_id=payout['transaction_id'],
+                        remarks=f"Zuno {payout['payout_type']} {payout['transaction_id']}",
+                        idempotency_key=originator_id)
+                else:
+                    result = mpesa_b2c(
+                        phone_number=payout['mpesa_number'],
+                        amount=payout['amount'],
+                        transaction_id=payout['transaction_id'],
+                        remarks=f"Zuno {payout['payout_type']} {payout['transaction_id']}",
+                        originator_conversation_id=originator_id)
 
                 if result['success']:
                     cursor.execute("""

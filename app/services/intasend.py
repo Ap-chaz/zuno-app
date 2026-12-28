@@ -124,3 +124,88 @@ def verify_webhook_challenge(payload):
         return True, False
     provided = str((payload or {}).get("challenge") or "")
     return hmac.compare_digest(expected, provided), True
+
+
+def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idempotency_key=None, recipient_name="Zuno Seller"):
+    """
+    Sends an M-Pesa B2C payout via IntaSend Send Money API.
+    Returns dict matching scheduler.py expectations:
+      {success, conversation_id, originator_conversation_id, message, retryable, uncertain}
+    """
+    secret = get_intasend_secret()
+    if not secret:
+        return {"success": False, "message": "IntaSend secret key is not configured.", "retryable": False}
+
+    phone = _normalize_kenya_phone(phone_number)
+    if not phone:
+        return {"success": False, "message": "Invalid Kenyan M-Pesa phone number.", "retryable": False}
+
+    amount_int = int(round(float(amount_kes)))
+    if amount_int < 10:
+        return {"success": False, "message": "IntaSend minimum payout is Ksh 10.", "retryable": False}
+
+    headers = {
+        "Authorization": f"Bearer {secret}",
+        "Content-Type": "application/json",
+    }
+    tx_item = {
+        "name": (recipient_name or "Zuno Seller")[:60],
+        "account": phone,
+        "amount": str(amount_int),
+        "narrative": (remarks or f"Zuno payout {transaction_id}")[:100],
+    }
+    if idempotency_key:
+        tx_item["idempotency_key"] = str(idempotency_key)[:64]
+
+    base_url = os.getenv("BASE_URL", "").strip().rstrip("/")
+    payload = {
+        "currency": "KES",
+        "provider": "MPESA-B2C",
+        "requires_approval": "NO",
+        "batch_reference": f"{transaction_id}_{int(amount_int)}",
+        "transactions": [tx_item],
+    }
+    if base_url:
+        payload["callback_url"] = f"{base_url}/api/payments/intasend/webhook"
+
+    try:
+        resp = requests.post(
+            f"{get_intasend_base_url()}/send-money/initiate/",
+            json=payload,
+            headers=headers,
+            timeout=25,
+        )
+        data = resp.json() if resp.content else {}
+        tracking_id = data.get("tracking_id") or data.get("file_id")
+        if resp.ok and tracking_id:
+            return {
+                "success": True,
+                "conversation_id": tracking_id,
+                "originator_conversation_id": idempotency_key,
+                "message": "Payout accepted by IntaSend.",
+                "raw": data,
+            }
+        err_msg = (
+            data.get("detail")
+            or data.get("message")
+            or (data.get("errors")[0] if isinstance(data.get("errors"), list) and data.get("errors") else None)
+            or f"IntaSend payout failed (HTTP {resp.status_code})"
+        )
+        return {
+            "success": False,
+            "message": str(err_msg),
+            "retryable": resp.status_code >= 500,
+        }
+    except requests.exceptions.Timeout:
+        return {
+            "success": False,
+            "message": "IntaSend payout request timed out.",
+            "retryable": False,
+            "uncertain": True,
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "message": f"Failed to connect to IntaSend: {str(e)}",
+            "retryable": True,
+        }
