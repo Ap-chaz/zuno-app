@@ -21,7 +21,7 @@ export const env = {
    */
   apiBaseUrl: (
     (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
-    "https://zuno-app-production-4d8a9cb5.up.railway.app/api"
+    "https://zuno-app-production-0657372e.up.railway.app/api"
   ).replace(/\/+$/, ""),
 
   /**
