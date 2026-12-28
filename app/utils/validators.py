@@ -63,11 +63,11 @@ def validate_phone(phone):
 def validate_amount(amount):
     """
     Validates a transaction amount.
-    Must be a number between Ksh 100 and Ksh 1,000,000.
+    Must be a number between Ksh 10 and Ksh 1,000,000.
 
-    Why a minimum of Ksh 100?
-    Below this, our fee becomes negligible and not worth
-    the operational overhead of running an escrow.
+    Why a minimum of Ksh 10?
+    Allows low-value testing and small marketplace deals while
+    filtering out zero/negative amounts.
 
     Why a maximum of Ksh 1,000,000?
     Very high-value transactions need additional verification.
@@ -81,8 +81,8 @@ def validate_amount(amount):
     if amount != int(amount):
         return False, "Amount must be a whole number of shillings"
 
-    if amount < 100:
-        return False, "Minimum transaction amount is Ksh 100"
+    if amount < 10:
+        return False, "Minimum transaction amount is Ksh 10"
 
     if amount > 1_000_000:
         return False, "Maximum transaction amount is Ksh 1,000,000"
