@@ -32,7 +32,7 @@ export function NewDealRequest({ presetSellerId }: { presetSellerId?: string }) 
   const submit = async () => {
     if (!form.sellerId) return toast.error("Choose the seller.");
     if (!form.item.trim()) return toast.error("Say what you are buying.");
-    if (amount < 100) return toast.error("The minimum deal is Ksh 100.");
+    if (amount < 10) return toast.error("The minimum deal is Ksh 10.");
     if (form.expectations.trim().length < 20) {
       return toast.error("Describe what you expect in at least 20 characters (size, colour, condition, accessories…).");
     }
@@ -83,7 +83,7 @@ export function NewDealRequest({ presetSellerId }: { presetSellerId?: string }) 
         </select>
         <input className={input} placeholder="Delivery location (optional)" value={form.location} onChange={set("location")} />
 
-        {quote && amount >= 100 && (
+        {quote && amount >= 10 && (
           <dl className="space-y-2 rounded-2xl border border-border/40 bg-surface p-4 text-sm">
             <Row k="Item price" v={formatCurrency(quote.itemPrice)} />
             <Row k="Escrow fee (your half)" v={formatCurrency(quote.buyerFeeShare)} />
