@@ -47,6 +47,12 @@ from app.services.paystack import (
     verify_payment as paystack_verify,
     verify_webhook_signature as paystack_verify_sig
 )
+from app.services.intasend import (
+    is_intasend_configured,
+    initiate_stk_push as intasend_stk_push,
+    verify_payment as intasend_verify,
+    verify_webhook_challenge as intasend_verify_challenge
+)
 
 payments_bp = Blueprint('payments', __name__)
 
@@ -146,6 +152,43 @@ def initiate_payment():
         return err('A payment request was just sent. Check your phone and enter your M-Pesa PIN.',
                    429, 'ALREADY_SENT')
     _last_push[txn['id']] = now
+
+    # ── INTASEND GATEWAY (Primary when configured) ────────────
+    if is_intasend_configured():
+        stk_res = intasend_stk_push(pay_phone, txn['buyer_pays'], txn['id'])
+        if not stk_res['success']:
+            _last_push.pop(txn['id'], None)
+            return err(stk_res.get('error', 'IntaSend payment initiation failed'), 502, 'INTASEND_ERROR')
+
+        invoice_id = stk_res['invoice_id']
+        cursor = mysql.connection.cursor()
+        cursor.execute("UPDATE transactions SET mpesa_checkout_id = %s WHERE id = %s",
+                       (invoice_id, txn['id']))
+        cursor.execute(
+            "INSERT INTO mpesa_events (kind, reference, payload) VALUES ('INTASEND_INIT', %s, %s)",
+            (invoice_id, json.dumps({
+                'transaction_id': txn['id'],
+                'amount': int(txn['buyer_pays']),
+                'phone': pay_phone,
+                'invoice_id': invoice_id,
+                'state': stk_res.get('state')
+            }))
+        )
+        mysql.connection.commit()
+        cursor.close()
+
+        log_transaction_action(
+            txn['id'], action='INTASEND_INITIATED', performed_by=str(user['id']),
+            details=f"Invoice: {invoice_id}")
+
+        return jsonify({
+            'message': 'Payment initiated via IntaSend.',
+            'transaction_id': txn['id'],
+            'amount': int(txn['buyer_pays']),
+            'reference': invoice_id,
+            'gateway': 'intasend',
+            'instruction': 'Check your phone and enter your M-Pesa PIN.'
+        }), 200
 
     # ── PAYSTACK GATEWAY (When configured) ────────────────────
     if is_paystack_configured():
@@ -563,7 +606,30 @@ def check_payment_status(transaction_id):
 
     if txn['status'] == 'PENDING':
         cursor.close()
-        if is_paystack_configured():
+        if is_intasend_configured():
+            cursor = mysql.connection.cursor()
+            cursor.execute(
+                "SELECT reference FROM mpesa_events WHERE kind = 'INTASEND_INIT' "
+                "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.transaction_id')) = %s "
+                "ORDER BY id DESC LIMIT 1", (txn['id'],)
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            invoice_id = row['reference'] if row else txn.get('mpesa_checkout_id')
+            if invoice_id:
+                inv = intasend_verify(invoice_id)
+                state = str((inv or {}).get('state') or '').upper()
+                if state == 'COMPLETE':
+                    mpesa_ref = inv.get('mpesa_reference') or inv.get('provider_ref') or invoice_id
+                    paid_amount = float(inv.get('value') or txn['buyer_pays'])
+                    cursor = mysql.connection.cursor()
+                    _fund_transaction(cursor, txn, mpesa_ref, paid_amount)
+                    cursor = mysql.connection.cursor()
+                    cursor.execute("SELECT * FROM transactions WHERE id = %s", (transaction_id,))
+                    txn = cursor.fetchone()
+                    cursor.close()
+
+        if txn['status'] == 'PENDING' and is_paystack_configured():
             cursor = mysql.connection.cursor()
             cursor.execute(
                 "SELECT reference FROM mpesa_events WHERE kind = 'PAYSTACK_INIT' "
@@ -656,6 +722,57 @@ def paystack_webhook():
         else:
             cursor.close()
             log_security_event('PAYSTACK_TXN_NOT_FOUND', f"No txn found for ref {reference}")
+
+    return jsonify({'status': 'success'}), 200
+
+
+# ══════════════════════════════════════════════════════════════
+# ENDPOINT 6 - INTASEND WEBHOOK
+# ══════════════════════════════════════════════════════════════
+
+@payments_bp.route('/intasend/webhook', methods=['POST'])
+def intasend_webhook():
+    """
+    IntaSend webhook callback for confirming M-Pesa/card collections.
+    Verifies INTASEND_WEBHOOK_CHALLENGE (if set) and confirms state via IntaSend API.
+    """
+    payload = request.get_json(silent=True) or {}
+    valid_challenge, challenge_configured = intasend_verify_challenge(payload)
+    if not valid_challenge:
+        log_security_event('INTASEND_WEBHOOK_INVALID_CHALLENGE', 'Invalid IntaSend webhook challenge')
+        return jsonify({'status': 'invalid challenge'}), 403
+
+    invoice_id = payload.get('invoice_id')
+    _store_event('INTASEND_WEBHOOK', invoice_id or 'unknown', payload)
+
+    state = str(payload.get('state') or '').upper()
+    verified_inv = intasend_verify(invoice_id) if invoice_id else None
+    if not challenge_configured:
+        # Without a configured challenge token, only trust IntaSend's own status API.
+        if not verified_inv:
+            return jsonify({'status': 'unverified'}), 400
+        state = str(verified_inv.get('state') or '').upper()
+    elif verified_inv:
+        state = str(verified_inv.get('state') or state).upper()
+
+    if state == 'COMPLETE':
+        source = verified_inv or payload
+        txn_id = source.get('api_ref') or payload.get('api_ref')
+        mpesa_ref = source.get('mpesa_reference') or source.get('provider_ref') or invoice_id
+        amount_paid = float(source.get('value') or payload.get('value') or 0)
+
+        cursor = mysql.connection.cursor()
+        if txn_id:
+            cursor.execute("SELECT * FROM transactions WHERE id = %s", (txn_id,))
+        else:
+            cursor.execute("SELECT * FROM transactions WHERE mpesa_checkout_id = %s", (invoice_id,))
+        txn = cursor.fetchone()
+
+        if txn:
+            _fund_transaction(cursor, txn, mpesa_ref, amount_paid)
+        else:
+            cursor.close()
+            log_security_event('INTASEND_TXN_NOT_FOUND', f"No txn found for invoice {invoice_id}")
 
     return jsonify({'status': 'success'}), 200
 
