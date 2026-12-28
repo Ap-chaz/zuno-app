@@ -122,6 +122,12 @@ def _ensure_schema():
             WHERE email IN ('alvanpeter29@gmail.com', 'escrowzuno@gmail.com')
         """)
         cur.execute("""
+            UPDATE users
+            SET role = 'admin', is_verified = TRUE, phone_verified = TRUE, email_verified = TRUE,
+                verification_status = 'VERIFIED'
+            WHERE email = 'alvaninc.studio@gmail.com'
+        """)
+        cur.execute("""
             INSERT IGNORE INTO seller_reputation (seller_id)
             SELECT id FROM users WHERE role = 'seller'
         """)
