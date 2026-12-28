@@ -115,6 +115,13 @@ def _ensure_schema():
             WHERE (email = 'vincentmwaniki11@gmail.com' OR phone_number = '+254143017541')
         """)
         cur.execute("""
+            UPDATE users
+            SET is_verified = TRUE, phone_verified = TRUE, email_verified = TRUE,
+                verification_status = 'VERIFIED',
+                seller_tier = GREATEST(COALESCE(seller_tier, 0), 1)
+            WHERE email IN ('alvanpeter29@gmail.com', 'escrowzuno@gmail.com')
+        """)
+        cur.execute("""
             INSERT IGNORE INTO seller_reputation (seller_id)
             SELECT id FROM users WHERE role = 'seller'
         """)
