@@ -72,7 +72,7 @@ export const contractsService = {
   },
 
   async create(input: CreateContractInput): Promise<{ id: string; expiresAt: string }> {
-    if (input.amount < 100) return mockReject("The minimum deal is Ksh 100.", 400, "VALIDATION_ERROR");
+    if (input.amount < 10) return mockReject("The minimum deal is Ksh 10.", 400, "VALIDATION_ERROR");
     if (input.buyerExpectations.trim().length < 20) {
       return mockReject("Describe what you expect in at least 20 characters.", 400, "VALIDATION_ERROR");
     }
