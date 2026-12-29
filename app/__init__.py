@@ -119,7 +119,7 @@ def _ensure_schema():
             SET is_verified = TRUE, phone_verified = TRUE, email_verified = TRUE,
                 verification_status = 'VERIFIED',
                 seller_tier = GREATEST(COALESCE(seller_tier, 0), 1)
-            WHERE email IN ('alvanpeter29@gmail.com', 'escrowzuno@gmail.com')
+            WHERE email IN ('alvanpeter29@gmail.com', 'escrowzuno@gmail.com', 'christiankamau001@gmail.com')
         """)
         cur.execute("""
             UPDATE users
