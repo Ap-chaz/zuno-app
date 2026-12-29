@@ -130,12 +130,36 @@ def process_pending_payouts(app):
     with app.app_context():
         from app import mysql
         from app.services.mpesa import send_b2c_payment as mpesa_b2c
-        from app.services.intasend import is_intasend_configured, send_b2c_payment as intasend_b2c
+        from app.services.intasend import is_intasend_configured, send_b2c_payment as intasend_b2c, check_payout_status as intasend_payout_status
 
         with job_lock('payouts') as got:
             if not got:
                 return
             cursor = mysql.connection.cursor()
+            if is_intasend_configured():
+                cursor.execute(
+                    "SELECT id, conversation_id FROM payouts "
+                    "WHERE status = 'PROCESSING' AND conversation_id IS NOT NULL ORDER BY id LIMIT 20"
+                )
+                for proc in cursor.fetchall():
+                    st = intasend_payout_status(proc['conversation_id'])
+                    if not st:
+                        continue
+                    if st['state'] == 'COMPLETED':
+                        cursor.execute("""
+                            UPDATE payouts SET status = 'COMPLETED', mpesa_receipt = %s,
+                                   completed_at = %s, failure_reason = NULL
+                            WHERE id = %s AND status = 'PROCESSING'
+                        """, (st['receipt'], datetime.now(), proc['id']))
+                        print(f"[PAYOUT] #{proc['id']} confirmed COMPLETED ({st['receipt']})")
+                    elif st['state'] == 'FAILED':
+                        cursor.execute("""
+                            UPDATE payouts SET status = 'FAILED', failure_reason = %s
+                            WHERE id = %s AND status = 'PROCESSING'
+                        """, (st['reason'], proc['id']))
+                        print(f"[PAYOUT] #{proc['id']} confirmed FAILED: {st['reason']}")
+                mysql.connection.commit()
+
             cursor.execute(
                 "SELECT id FROM payouts WHERE status = 'PENDING' ORDER BY id LIMIT 20")
             ids = [r['id'] for r in cursor.fetchall()]

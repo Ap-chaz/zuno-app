@@ -750,23 +750,26 @@ def intasend_webhook():
     # Handle IntaSend Send Money (B2C payout) webhook events
     if tracking_id and ('send_money' in topic or 'reversal' in topic or not invoice_id):
         tx_list = payload.get('transactions') if isinstance(payload.get('transactions'), list) else []
+        tx0 = tx_list[0] if tx_list else {}
         batch_status = str(payload.get('status') or payload.get('state') or '').upper()
-        tx_status = str((tx_list[0] or {}).get('status') or batch_status).upper() if tx_list else batch_status
-        receipt = (tx_list[0] or {}).get('transaction_id') or (tx_list[0] or {}).get('mpesa_reference') or tracking_id if tx_list else tracking_id
+        batch_code = str(payload.get('status_code') or '').upper()
+        tx_status = str(tx0.get('status') or batch_status).upper()
+        tx_code = str(tx0.get('status_code') or batch_code).upper()
+        receipt = tx0.get('provider_reference') or tx0.get('transaction_id') or tx0.get('mpesa_reference') or tracking_id
 
         cursor = mysql.connection.cursor()
         cursor.execute("SELECT * FROM payouts WHERE conversation_id = %s LIMIT 1", (tracking_id,))
         payout = cursor.fetchone()
         if payout:
-            if tx_status in ('COMPLETE', 'COMPLETED', 'SUCCESS', 'BP101'):
+            if tx_code == 'TS100' or batch_code == 'BC100' or tx_status in ('COMPLETE', 'COMPLETED', 'SUCCESS', 'SUCCESSFUL', 'BP101'):
                 cursor.execute("""
                     UPDATE payouts SET status = 'COMPLETED', mpesa_receipt = %s,
                            completed_at = %s, failure_reason = NULL
                     WHERE id = %s AND status IN ('PENDING', 'PROCESSING', 'NEEDS_REVIEW', 'FAILED')
                 """, (str(receipt)[:64], datetime.now(), payout['id']))
                 mysql.connection.commit()
-            elif tx_status in ('FAILED', 'CANCELLED', 'CANCELED', 'REVERSED', 'BP104', 'BP105'):
-                reason = payload.get('failed_reason') or payload.get('status_description') or f"IntaSend payout {tx_status}"
+            elif tx_code.startswith('TF') or batch_code.startswith('BF') or tx_status in ('FAILED', 'UNSUCCESSFUL', 'CANCELLED', 'CANCELED', 'REVERSED', 'BP104', 'BP105'):
+                reason = tx0.get('status_description') or payload.get('failed_reason') or payload.get('status_description') or f"IntaSend payout {tx_status}"
                 cursor.execute("""
                     UPDATE payouts SET status = 'FAILED', failure_reason = %s
                     WHERE id = %s AND status IN ('PENDING', 'PROCESSING', 'NEEDS_REVIEW')

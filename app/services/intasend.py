@@ -209,3 +209,47 @@ def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idemp
             "message": f"Failed to connect to IntaSend: {str(e)}",
             "retryable": True,
         }
+
+
+def check_payout_status(tracking_id):
+    """
+    Queries IntaSend send-money status endpoint for a batch tracking_id.
+    Returns normalized dict {state: 'COMPLETED'|'FAILED'|'PENDING', receipt, reason} or None.
+    """
+    secret = get_intasend_secret()
+    if not secret or not tracking_id:
+        return None
+
+    headers = {
+        "Authorization": f"Bearer {secret}",
+        "Content-Type": "application/json",
+    }
+    try:
+        resp = requests.post(
+            f"{get_intasend_base_url()}/send-money/status/",
+            json={"tracking_id": tracking_id},
+            headers=headers,
+            timeout=15,
+        )
+        if not resp.ok:
+            return None
+        data = resp.json() if resp.content else {}
+        tx_list = data.get("transactions") if isinstance(data.get("transactions"), list) else []
+        tx0 = tx_list[0] if tx_list else {}
+        batch_code = str(data.get("status_code") or "").upper()
+        batch_status = str(data.get("status") or "").upper()
+        tx_code = str(tx0.get("status_code") or "").upper()
+        tx_status = str(tx0.get("status") or "").upper()
+
+        if tx_code == "TS100" or tx_status in ("SUCCESSFUL", "COMPLETE", "COMPLETED", "SUCCESS") or batch_code == "BC100" or batch_status in ("COMPLETED", "COMPLETE"):
+            receipt = tx0.get("provider_reference") or tx0.get("transaction_id") or data.get("file_id") or tracking_id
+            return {"state": "COMPLETED", "receipt": str(receipt)[:64], "reason": None}
+
+        if tx_code.startswith("TF") or batch_code.startswith("BF") or tx_status in ("FAILED", "UNSUCCESSFUL", "CANCELLED", "CANCELED", "REVERSED") or batch_status in ("FAILED", "CANCELLED", "CANCELED"):
+            reason = tx0.get("status_description") or data.get("failed_reason") or data.get("status") or "IntaSend payout failed"
+            return {"state": "FAILED", "receipt": None, "reason": str(reason)[:500]}
+
+        return {"state": "PENDING", "receipt": None, "reason": None}
+    except Exception as e:
+        print(f"[INTASEND PAYOUT STATUS] error: {e}")
+        return None
