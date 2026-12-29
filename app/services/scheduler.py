@@ -147,7 +147,7 @@ def process_pending_payouts(app):
                         continue
                     if st['state'] == 'COMPLETED':
                         cursor.execute("""
-                            UPDATE payouts SET status = 'COMPLETED', mpesa_receipt = %s,
+                            UPDATE payouts SET status = 'COMPLETED', mpesa_reference = %s,
                                    completed_at = %s, failure_reason = NULL
                             WHERE id = %s AND status = 'PROCESSING'
                         """, (st['receipt'], datetime.now(), proc['id']))

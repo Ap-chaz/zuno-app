@@ -763,7 +763,7 @@ def intasend_webhook():
         if payout:
             if tx_code == 'TS100' or batch_code == 'BC100' or tx_status in ('COMPLETE', 'COMPLETED', 'SUCCESS', 'SUCCESSFUL', 'BP101'):
                 cursor.execute("""
-                    UPDATE payouts SET status = 'COMPLETED', mpesa_receipt = %s,
+                    UPDATE payouts SET status = 'COMPLETED', mpesa_reference = %s,
                            completed_at = %s, failure_reason = NULL
                     WHERE id = %s AND status IN ('PENDING', 'PROCESSING', 'NEEDS_REVIEW', 'FAILED')
                 """, (str(receipt)[:64], datetime.now(), payout['id']))
