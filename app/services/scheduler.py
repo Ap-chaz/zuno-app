@@ -183,21 +183,39 @@ def process_pending_payouts(app):
 
                 cursor.execute("SELECT * FROM payouts WHERE id = %s", (payout_id,))
                 payout = cursor.fetchone()
+                cursor.execute("""
+                    SELECT t.item_name, b.full_name AS buyer_name, s.full_name AS seller_name
+                    FROM transactions t
+                    LEFT JOIN users b ON b.id = t.buyer_id
+                    LEFT JOIN users s ON s.id = t.seller_id
+                    WHERE t.id = %s
+                """, (payout['transaction_id'],))
+                txn_info = cursor.fetchone() or {}
                 mysql.connection.commit()
+
+                buyer_name = (txn_info.get('buyer_name') or 'Buyer').strip()
+                seller_name = (txn_info.get('seller_name') or 'Zuno Seller').strip()
+                if payout['payout_type'] == 'BUYER_REFUND':
+                    remarks = f"Zuno Refund {payout['transaction_id']}"[:28]
+                    recipient_name = buyer_name
+                else:
+                    remarks = f"Zuno: {buyer_name}"[:28]
+                    recipient_name = seller_name
 
                 if is_intasend_configured():
                     result = intasend_b2c(
                         phone_number=payout['mpesa_number'],
                         amount_kes=payout['amount'],
                         transaction_id=payout['transaction_id'],
-                        remarks=f"Zuno {payout['payout_type']} {payout['transaction_id']}",
-                        idempotency_key=originator_id)
+                        remarks=remarks,
+                        idempotency_key=originator_id,
+                        recipient_name=recipient_name)
                 else:
                     result = mpesa_b2c(
                         phone_number=payout['mpesa_number'],
                         amount=payout['amount'],
                         transaction_id=payout['transaction_id'],
-                        remarks=f"Zuno {payout['payout_type']} {payout['transaction_id']}",
+                        remarks=remarks,
                         originator_conversation_id=originator_id)
 
                 if result['success']:
