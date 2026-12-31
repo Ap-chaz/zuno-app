@@ -53,6 +53,49 @@ def _check_secrets():
             "Missing or too-short secrets in environment: " + ", ".join(problems))
 
 
+def _add_missing_columns(cur):
+    """
+    CREATE TABLE IF NOT EXISTS never changes a table that is already there, so everything added
+    to an existing table later is filled in here. Safe to run any number of times.
+    """
+    import MySQLdb
+
+    def run(sql, already=()):
+        try:
+            cur.execute(sql)
+        except (MySQLdb.OperationalError, MySQLdb.IntegrityError) as e:
+            if e.args[0] not in already:    # already = another worker did it a moment ago
+                raise
+
+    cur.execute("SELECT column_name, is_nullable FROM information_schema.columns "
+                "WHERE table_schema = DATABASE() AND table_name = 'transactions'")
+    have = {name.lower(): nullable for name, nullable in cur.fetchall()}
+    for name, kind in (
+            ('shipping_receipt_url', 'VARCHAR(500) NULL'),
+            ('api_ref', 'VARCHAR(100) NULL'),
+            ('merchant_key_id', 'INT NULL'),
+            ('guest_buyer_name', 'VARCHAR(150) NULL'),
+            ('guest_buyer_phone', 'VARCHAR(20) NULL'),
+            ('guest_buyer_email', 'VARCHAR(190) NULL'),
+            ('is_test', 'BOOLEAN NOT NULL DEFAULT FALSE')):
+        if name not in have:
+            run(f"ALTER TABLE transactions ADD COLUMN {name} {kind}", already=(1060,))
+    # Orders from a store's checkout have no written agreement behind them
+    if have.get('contract_id') == 'NO':
+        run("ALTER TABLE transactions MODIFY contract_id INT NULL")
+
+    cur.execute("SELECT COUNT(*) FROM information_schema.table_constraints "
+                "WHERE table_schema = DATABASE() AND constraint_name = 'fk_session_txn'")
+    if cur.fetchone()[0] == 0:
+        try:
+            cur.execute("ALTER TABLE checkout_sessions ADD CONSTRAINT fk_session_txn "
+                        "FOREIGN KEY (transaction_id) REFERENCES transactions (id)")
+        except MySQLdb.Error as e:
+            # An older transactions table can use another text encoding, which MySQL refuses to
+            # link. The checkout works the same without the link.
+            print(f"[DB] checkout_sessions link skipped: {e}")
+
+
 def _ensure_admins(cur):
     """
     Admins come only from the environment, never from an address written in the code.
@@ -130,20 +173,7 @@ def _ensure_schema():
             if stmt.strip():
                 cur.execute(stmt)
 
-        # CREATE TABLE IF NOT EXISTS never changes a table that is already there,
-        # so columns added later are filled in here. Shipping depends on this one.
-        cur.execute("""
-            SELECT COUNT(*) FROM information_schema.columns
-            WHERE table_schema = DATABASE() AND table_name = 'transactions'
-              AND column_name = 'shipping_receipt_url'
-        """)
-        if cur.fetchone()[0] == 0:
-            try:
-                cur.execute("ALTER TABLE transactions ADD COLUMN shipping_receipt_url "
-                            "VARCHAR(500) NULL AFTER courier_name")
-            except MySQLdb.OperationalError as e:
-                if e.args[0] != 1060:  # 1060 = another worker added it a moment ago
-                    raise
+        _add_missing_columns(cur)
 
         # Someone left waiting for a review with no documents to review can never be approved.
         # Let them send their documents.
@@ -251,6 +281,7 @@ def create_app(run_scheduler=None):
     from app.routes.sellers import sellers_bp
     from app.routes.notifications import notifications_bp
     from app.routes.support import support_bp
+    from app.routes.merchant import checkout_bp, developers_bp
 
     app.register_blueprint(auth_bp,         url_prefix='/api/auth')
     app.register_blueprint(contracts_bp,    url_prefix='/api/contracts')
@@ -265,6 +296,8 @@ def create_app(run_scheduler=None):
     app.register_blueprint(sellers_bp,      url_prefix='/api/sellers')
     app.register_blueprint(notifications_bp, url_prefix='/api/notifications')
     app.register_blueprint(support_bp,      url_prefix='/api/support')
+    app.register_blueprint(developers_bp,   url_prefix='/api/seller/developers')
+    app.register_blueprint(checkout_bp,     url_prefix='/api/v1')
     app.register_blueprint(health_bp, url_prefix='')
 
     # ── BACKGROUND JOBS ───────────────────────────────────────
@@ -287,6 +320,14 @@ def create_app(run_scheduler=None):
         'CORS_ORIGINS', os.getenv('FRONTEND_URL', 'http://localhost:3000')
     ).split(',') if o.strip()]
     CORS(app, resources={
+        # The checkout is called from sellers' own websites, so any address may ask. It uses keys,
+        # never cookies, and a key can be limited to chosen websites.
+        r"/api/v1/*": {
+            "origins": "*",
+            "methods": ["GET", "POST", "OPTIONS"],
+            "allow_headers": ["Content-Type", "Authorization"],
+            "max_age": 600
+        },
         r"/api/*": {
             "origins": origins,
             "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],

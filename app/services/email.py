@@ -376,6 +376,31 @@ The Zuno Team
         return False
 
 
+def send_guest_email(email, name, title, body, link):
+    """A store shopper has no account, so their private link travels in every email. Never raises."""
+    text = (f"Hello {name or 'there'},\n\n{body}\n\n{link}\n\nThis link is only for you. Anyone who has it "
+            f"can release your money, so do not share it, not even with the seller.\n\n"
+            f"Need help? {SUPPORT_EMAIL}")
+    html = (f"<html><body style=\"font-family: Arial, sans-serif; color: #141a29\">"
+            f"<p>Hello {escape(name or 'there')},</p><p>{escape(body)}</p>"
+            f"<p><a href=\"{escape(link)}\" style=\"display:inline-block;padding:12px 22px;border-radius:24px;"
+            f"background:#f5b22e;color:#141a29;text-decoration:none;font-weight:bold\">Open my order</a></p>"
+            f"<p style=\"color:#6b7280;font-size:13px\">This link is only for you. Anyone who has it can release "
+            f"your money, so do not share it, not even with the seller.<br>Need help? {SUPPORT_EMAIL}</p>"
+            f"</body></html>")
+    try:
+        if os.getenv('BREVO_API_KEY'):
+            return _send_via_brevo(email, name, title, html, text, reply_to=SUPPORT_EMAIL)
+        if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
+            print(f"[EMAIL DEV - not sent] '{title}' for {mask_contact(email)}")
+            return True
+        mail.send(Message(subject=title, recipients=[email], body=text, html=html, reply_to=SUPPORT_EMAIL))
+        return True
+    except Exception as e:
+        print(f"[EMAIL ERROR] '{title}' for {mask_contact(email)}: {e}")
+        return False
+
+
 def send_support_email(ticket_id, name, email, subject, message):
     """
     Every support message goes to SUPPORT_EMAIL. Replying to it writes back to the person.

@@ -95,6 +95,10 @@ def party_role(txn, user):
         return 'admin'
     if txn['seller_id'] == user['id']:
         return 'seller'
+    if txn.get('guest_buyer_email'):
+        # A shopper without an account. Their number was typed, not proven, so an account with the
+        # same number must not be able to release the money. Only the emailed link can.
+        return None
     if txn.get('buyer_user_id') is not None:
         return 'buyer' if txn['buyer_user_id'] == user['id'] else None
     if user.get('phone_verified') and same_phone(txn['buyer_phone'], user['phone_number']):

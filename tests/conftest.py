@@ -73,7 +73,8 @@ def clean(app):
     for t in ('payouts', 'disputes', 'dispute_evidence', 'negotiation_messages', 'transaction_logs',
               'transactions', 'deal_contracts', 'ratings', 'mpesa_events', 'otp_verifications',
               'seller_reputation', 'security_logs', 'notifications', 'kyc_submissions',
-              'support_tickets', 'product_catalog', 'users'):
+              'support_tickets', 'product_catalog', 'webhook_deliveries', 'checkout_sessions',
+              'merchant_api_keys', 'users'):
         cur.execute(f"TRUNCATE TABLE {t}")
     cur.execute("SET FOREIGN_KEY_CHECKS=1")
     c.close()

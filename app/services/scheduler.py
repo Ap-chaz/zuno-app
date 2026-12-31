@@ -73,7 +73,7 @@ def auto_complete_expired_inspections(app):
                        u.phone_number AS seller_phone
                 FROM transactions t
                 JOIN users u ON u.id = t.seller_id
-                WHERE t.status = 'INSPECTION' AND t.inspection_ends_at <= %s
+                WHERE t.status = 'INSPECTION' AND t.inspection_ends_at <= %s AND t.is_test = 0
                 LIMIT 100
             """, (datetime.now(),))
             expired = cursor.fetchall()
@@ -114,6 +114,7 @@ def open_unconfirmed_deliveries(app):
         from app import mysql
         from app.services.notify import notify_phone
         from app.services.sms import send_sms
+        from app.services.webhooks import email_guest
         from app.utils.helpers import log_transaction_action
 
         with job_lock('unconfirmed_deliveries') as got:
@@ -124,10 +125,11 @@ def open_unconfirmed_deliveries(app):
             ends = now + timedelta(hours=UNCONFIRMED_WINDOW_HOURS)
             cursor = mysql.connection.cursor()
             cursor.execute("""
-                SELECT t.id, t.buyer_phone, t.item_name, u.phone_number AS seller_phone
+                SELECT t.id, t.buyer_phone, t.item_name, u.phone_number AS seller_phone,
+                       t.guest_buyer_email, t.guest_buyer_name, t.is_test
                 FROM transactions t
                 JOIN users u ON u.id = t.seller_id
-                WHERE t.status = 'IN_TRANSIT' AND t.shipped_at <= %s
+                WHERE t.status = 'IN_TRANSIT' AND t.shipped_at <= %s AND t.is_test = 0
                 ORDER BY t.shipped_at LIMIT 100
             """, (cutoff,))
             overdue = cursor.fetchall()
@@ -155,6 +157,9 @@ def open_unconfirmed_deliveries(app):
                          f"Zuno: Did you get '{txn['item_name']}'? If it has not arrived or "
                          f"something is wrong, raise a dispute before {deadline}. "
                          f"After that the seller is paid. Transaction ID: {txn['id']}")
+                email_guest(txn, 'Has your order arrived?',
+                            f"If '{txn['item_name']}' has not arrived or something is wrong, open your private "
+                            f"link and report it before {deadline}. After that the seller is paid.")
                 notify_phone(txn['buyer_phone'], 'Has your item arrived?',
                              f"If '{txn['item_name']}' has not arrived or something is wrong, raise a "
                              f"dispute before {deadline}. After that the seller is paid.",
@@ -408,6 +413,16 @@ def lift_expired_suspensions(app):
             cursor.close()
 
 
+# ── 6. Tell stores' servers what happened to their orders ─────
+
+def send_webhooks(app):
+    with app.app_context():
+        with job_lock('webhooks') as got:
+            if got:
+                from app.services.webhooks import deliver_due
+                deliver_due()
+
+
 # ── Wiring ────────────────────────────────────────────────────
 
 def _add_jobs(scheduler, app):
@@ -421,6 +436,8 @@ def _add_jobs(scheduler, app):
                       minutes=2, id='process_payouts', replace_existing=True)
     scheduler.add_job(recover_missed_payments, args=[app], trigger='interval',
                       minutes=5, id='recover_missed_payments', replace_existing=True)
+    scheduler.add_job(send_webhooks, args=[app], trigger='interval',
+                      seconds=20, id='send_webhooks', replace_existing=True)
     scheduler.add_job(flag_stuck_payouts, args=[app], trigger='interval',
                       minutes=15, id='flag_stuck_payouts', replace_existing=True)
     scheduler.add_job(lift_expired_suspensions, args=[app], trigger='interval',

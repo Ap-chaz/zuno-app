@@ -107,7 +107,7 @@ def update_reputation_metrics(seller_id):
             SUM(CASE WHEN status IN ('DISPUTED','RESOLVED','REFUNDED')
                 THEN 1 ELSE 0 END) as disputed
         FROM transactions
-        WHERE seller_id = %s AND status != 'PENDING'
+        WHERE seller_id = %s AND status != 'PENDING' AND is_test = 0
     """, (seller_id,))
 
     stats = cursor.fetchone()

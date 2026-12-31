@@ -127,6 +127,12 @@ def is_rate_limited(key, max_requests=20, window_minutes=1):
     now = datetime.now()
     cutoff = now - timedelta(minutes=window_minutes)
 
+    # Forget quiet keys now and then, or the list would grow for as long as the server runs
+    if len(_request_log) > 5000:
+        quiet = now - timedelta(hours=1)
+        for old in [k for k, seen in list(_request_log.items()) if not seen or seen[-1] < quiet]:
+            _request_log.pop(old, None)
+
     _request_log[key] = [t for t in _request_log[key] if t > cutoff]
 
     if len(_request_log[key]) >= max_requests:

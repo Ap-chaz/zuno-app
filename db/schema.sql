@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS deal_contracts (
 
 CREATE TABLE IF NOT EXISTS transactions (
   id VARCHAR(40) PRIMARY KEY,
-  contract_id INT NOT NULL,
+  contract_id INT NULL,                    -- NULL for checkout orders from a seller's own website
   seller_id INT NOT NULL,
   buyer_user_id INT NULL,
   buyer_phone VARCHAR(20) NOT NULL,
@@ -151,6 +151,12 @@ CREATE TABLE IF NOT EXISTS transactions (
   inspection_ends_at DATETIME NULL,
   completed_at DATETIME NULL,
   cancelled_at DATETIME NULL,
+  api_ref VARCHAR(100) NULL,               -- the store's own order number
+  merchant_key_id INT NULL,                -- set when the order came through a store's checkout
+  guest_buyer_name VARCHAR(150) NULL,
+  guest_buyer_phone VARCHAR(20) NULL,
+  guest_buyer_email VARCHAR(190) NULL,
+  is_test BOOLEAN NOT NULL DEFAULT FALSE,  -- made with a test key: no money, never paid out
   UNIQUE KEY uq_txn_contract (contract_id),
   UNIQUE KEY uq_txn_payment_ref (payment_reference),
   KEY ix_txn_checkout (mpesa_checkout_id),
@@ -306,4 +312,66 @@ CREATE TABLE IF NOT EXISTS support_tickets (
   status ENUM('open','resolved') NOT NULL DEFAULT 'open',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   resolved_at DATETIME NULL
+);
+
+-- ── Checkout for sellers' own websites ───────────────────────
+CREATE TABLE IF NOT EXISTS merchant_api_keys (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  seller_id INT NOT NULL,
+  label VARCHAR(80) NOT NULL,
+  mode ENUM('test','live') NOT NULL,
+  public_key VARCHAR(80) NOT NULL,
+  secret_key_hash CHAR(64) NOT NULL,       -- SHA-256; the key itself is shown once and never stored
+  secret_key_prefix VARCHAR(24) NOT NULL,
+  webhook_url VARCHAR(500) NULL,
+  webhook_secret VARCHAR(80) NOT NULL,
+  allowed_origins TEXT NULL,               -- comma separated; empty = any website
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_mkey_public (public_key),
+  UNIQUE KEY uq_mkey_secret (secret_key_hash),
+  KEY ix_mkey_seller (seller_id),
+  CONSTRAINT fk_mkey_seller FOREIGN KEY (seller_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS checkout_sessions (
+  id VARCHAR(40) PRIMARY KEY,
+  seller_id INT NOT NULL,
+  merchant_key_id INT NOT NULL,
+  mode ENUM('test','live') NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'KES',
+  item_name VARCHAR(255) NOT NULL,
+  item_description TEXT NULL,
+  api_ref VARCHAR(100) NULL,
+  redirect_url VARCHAR(500) NULL,
+  buyer_name VARCHAR(150) NULL,
+  buyer_phone VARCHAR(20) NULL,
+  buyer_email VARCHAR(190) NULL,
+  transaction_id VARCHAR(40) NULL,
+  status ENUM('OPEN','PAID','EXPIRED') NOT NULL DEFAULT 'OPEN',
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_session_txn (transaction_id),
+  KEY ix_session_seller (seller_id),
+  CONSTRAINT fk_session_seller FOREIGN KEY (seller_id) REFERENCES users (id)
+);
+
+-- Every message we owe a store's server, and what became of it
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  merchant_key_id INT NOT NULL,
+  event_id VARCHAR(40) NOT NULL,
+  event VARCHAR(40) NOT NULL,
+  transaction_id VARCHAR(40) NOT NULL,
+  payload TEXT NOT NULL,
+  status ENUM('PENDING','DELIVERED','FAILED') NOT NULL DEFAULT 'PENDING',
+  attempts INT NOT NULL DEFAULT 0,
+  response_code INT NULL,
+  last_error VARCHAR(255) NULL,
+  next_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_hook_event (event_id),
+  KEY ix_hook_due (status, next_attempt_at),
+  KEY ix_hook_key (merchant_key_id, id)
 );

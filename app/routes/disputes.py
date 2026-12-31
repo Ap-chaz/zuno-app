@@ -32,7 +32,8 @@ from app.utils.errors import err
 from app.utils.helpers import log_transaction_action
 from app.utils.security import check_rate_limit
 from app.utils.validators import validate_required_fields
-from app.services.notify import notify_phone
+from app.services.notify import notify_admins, notify_phone
+from app.services.webhooks import emit, is_guest
 from app.services.sms import send_dispute_notification, send_sms
 
 disputes_bp = Blueprint('disputes', __name__)
@@ -124,10 +125,23 @@ def raise_dispute():
     txn = cursor.fetchone()
 
     role = party_role(txn, user) if txn else None
+    mysql.connection.commit()
+    cursor.close()
     if role not in ('buyer', 'seller'):
-        mysql.connection.commit()
-        cursor.close()
         return err('Transaction not found', 404, 'NOT_FOUND')
+    return open_dispute(txn, role, user['phone_number'], user['id'], data['category'], description,
+                        data.get('preferred_resolution'))
+
+
+def open_dispute(txn, role, phone, user_id, category, description, wanted=None):
+    """
+    Freeze the money and open the dispute. The caller has checked who is asking.
+    user_id is None for a shopper without an account. They cannot chat or trade offers here, so
+    their dispute goes straight to our team.
+    """
+    guest = is_guest(txn)
+    first_status = 'ESCALATED' if guest else 'OPEN'
+    cursor = mysql.connection.cursor()
 
     if txn['status'] not in DISPUTABLE_STATUSES:
         mysql.connection.commit()
@@ -159,9 +173,9 @@ def raise_dispute():
                 transaction_id, raised_by_phone, raised_by_user_id, raised_by_role,
                 category, description, preferred_resolution,
                 status, evidence_deadline, resolution_deadline
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,'OPEN',%s,%s)
-        """, (txn['id'], user['phone_number'], user['id'], role, data['category'],
-              description, str(data.get('preferred_resolution', 'FULL_REFUND'))[:30],
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (txn['id'], phone, user_id, role, category,
+              description, str(wanted or 'FULL_REFUND')[:30], first_status,
               evidence_deadline, resolution_deadline))
         dispute_id = cursor.lastrowid
         mysql.connection.commit()
@@ -177,24 +191,33 @@ def raise_dispute():
     cursor.close()
 
     log_transaction_action(
-        txn['id'], action='DISPUTE_RAISED', performed_by=str(user['id']),
+        txn['id'], action='DISPUTE_RAISED', performed_by=str(user_id or 'GUEST_BUYER'),
         old_value=txn['status'], new_value='DISPUTED',
-        details=f"Category: {data['category']}. Dispute ID: {dispute_id}. By: {role}")
+        details=f"Category: {category}. Dispute ID: {dispute_id}. By: {role}")
 
-    other_phone = seller['phone_number'] if role == 'buyer' else txn['buyer_phone']
-    send_dispute_notification(user['phone_number'], txn['id'], role)
-    send_dispute_notification(other_phone, txn['id'], 'seller' if role == 'buyer' else 'buyer')
-    notify_phone(other_phone, 'Dispute opened',
-                 f"A dispute was opened on '{txn['item_name']}'. Open it to reply or make an offer.",
-                 'dispute', dispute_id)
-    notify_phone(user['phone_number'], 'Dispute filed',
-                 f"Your dispute on '{txn['item_name']}' is open. We'll tell you when the other side replies.",
-                 'dispute', dispute_id)
+    emit('escrow.disputed', txn['id'])
+    people = [] if txn['is_test'] else [('seller', seller['phone_number'])]
+    if not guest:
+        people.append(('buyer', txn['buyer_phone']))
+    for side, number in people:
+        send_dispute_notification(number, txn['id'], side)
+        if side == role:
+            notify_phone(number, 'Dispute filed',
+                         f"Your dispute on '{txn['item_name']}' is open. We'll tell you when the other side replies.",
+                         'dispute', dispute_id)
+        else:
+            notify_phone(number, 'Dispute opened',
+                         f"A dispute was opened on '{txn['item_name']}'. Open it to reply or make an offer.",
+                         'dispute', dispute_id)
+    if guest and not txn['is_test']:
+        notify_admins('A store order needs a decision',
+                      f"Deal {txn['id']}, '{txn['item_name']}': the shopper has no account, so our team decides.",
+                      dispute_id)
 
     return jsonify({
         'message': 'Dispute raised successfully. Both parties have been notified.',
         'dispute_id': dispute_id,
-        'status': 'OPEN',
+        'status': first_status,
         'evidence_deadline': evidence_deadline.isoformat(),
         'resolution_deadline': resolution_deadline.isoformat(),
         'next_steps': {

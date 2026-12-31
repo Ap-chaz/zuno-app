@@ -122,6 +122,14 @@ def initiate_payment():
     if seller and same_phone(pay_phone, seller['phone_number']):
         return err("This is the seller's number. Pay from the buyer's own M-Pesa line.", 400, 'SELF_DEAL')
 
+    return send_payment_prompt(txn, pay_phone, user.get('email'), str(user['id']))
+
+
+def send_payment_prompt(txn, pay_phone, buyer_email, actor):
+    """
+    Ask the buyer's phone for their M-Pesa PIN. Used by the pay page and by store checkouts.
+    The caller has already checked that this person may pay for this deal.
+    """
     if is_intasend_configured() or is_paystack_configured():
         # An earlier request for this deal may have been paid already: never ask for money twice.
         txn = check_gateway(txn, force=True)
@@ -178,7 +186,7 @@ def initiate_payment():
         cursor.close()
 
         log_transaction_action(
-            txn['id'], action='INTASEND_INITIATED', performed_by=str(user['id']),
+            txn['id'], action='INTASEND_INITIATED', performed_by=actor,
             details=f"Invoice: {invoice_id}")
 
         return jsonify({
@@ -192,7 +200,7 @@ def initiate_payment():
 
     # ── PAYSTACK GATEWAY (When configured) ────────────────────
     if is_paystack_configured():
-        buyer_email = user.get('email') or f"buyer_{txn['id'].lower()}@escrowzuno.co.ke"
+        buyer_email = buyer_email or f"buyer_{txn['id'].lower()}@escrowzuno.co.ke"
         init_res = paystack_init(buyer_email, txn['buyer_pays'], txn['id'])
         if not init_res['success']:
             _last_push.pop(txn['id'], None)
@@ -222,7 +230,7 @@ def initiate_payment():
         cursor.close()
 
         log_transaction_action(
-            txn['id'], action='PAYSTACK_INITIATED', performed_by=str(user['id']),
+            txn['id'], action='PAYSTACK_INITIATED', performed_by=actor,
             details=f"Ref: {reference}")
 
         instruction = 'Check your phone and enter your M-Pesa PIN, or use the checkout link to complete payment.'
@@ -263,7 +271,7 @@ def initiate_payment():
     cursor.close()
 
     log_transaction_action(
-        txn['id'], action='STK_PUSH_SENT', performed_by=str(user['id']),
+        txn['id'], action='STK_PUSH_SENT', performed_by=actor,
         details=f"Checkout ID: {checkout_id}")
 
     return jsonify({
@@ -496,6 +504,39 @@ def b2c_timeout(secret):
 # ENDPOINT 4 - CHECK PAYMENT STATUS
 # ══════════════════════════════════════════════════════════════
 
+def refresh_payment(txn, force=False):
+    """The deal as it is now, after asking the gateway when it is still unpaid."""
+    if txn['status'] != 'PENDING' or txn.get('is_test'):
+        return txn
+    if is_intasend_configured() or is_paystack_configured():
+        return check_gateway(txn, force=force)
+    return _reconcile_pending(txn) or txn
+
+
+def last_payment_failure(transaction_id):
+    """Why the newest payment request failed, or None. Lets the buyer's screen stop waiting."""
+    cursor = mysql.connection.cursor()
+    cursor.execute(
+        "SELECT payload FROM mpesa_events WHERE kind = 'STK_FAILED' AND reference = %s "
+        "ORDER BY id DESC LIMIT 1", (transaction_id,))
+    failed = cursor.fetchone()
+    cursor.execute(
+        f"SELECT reference FROM mpesa_events WHERE kind IN {INIT_KINDS} "
+        "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.transaction_id')) = %s "
+        "ORDER BY id DESC LIMIT 1", (transaction_id,))
+    pushed = cursor.fetchone()
+    cursor.close()
+    if failed and pushed:
+        try:
+            info = json.loads(failed['payload'])
+        except (ValueError, TypeError):
+            info = {}
+        # Only the newest request counts: an old one failing must not stop the buyer's new attempt
+        if info.get('checkout_id') == pushed['reference']:
+            return info.get('reason') or 'Payment was not completed.'
+    return None
+
+
 @payments_bp.route('/status/<transaction_id>', methods=['GET'])
 @jwt_required()
 def check_payment_status(transaction_id):
@@ -513,35 +554,10 @@ def check_payment_status(transaction_id):
         # Same answer for "does not exist" and "not yours": no probing of IDs
         return err('Transaction not found', 404, 'NOT_FOUND')
 
-    if txn['status'] == 'PENDING':
-        cursor.close()
-        if is_intasend_configured() or is_paystack_configured():
-            txn = check_gateway(txn)
-        else:
-            txn = _reconcile_pending(txn) or txn
-        cursor = mysql.connection.cursor()
-
-    # Latest failed attempt (only if it is newer than the latest push), so the
-    # buyer's screen can stop waiting and say why.
-    cursor.execute(
-        "SELECT payload FROM mpesa_events WHERE kind = 'STK_FAILED' AND reference = %s "
-        "ORDER BY id DESC LIMIT 1", (txn['id'],))
-    failed = cursor.fetchone()
-    cursor.execute(
-        f"SELECT reference FROM mpesa_events WHERE kind IN {INIT_KINDS} "
-        "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.transaction_id')) = %s "
-        "ORDER BY id DESC LIMIT 1", (txn['id'],))
-    pushed = cursor.fetchone()
     cursor.close()
-    last_failure = None
-    if failed and pushed:
-        try:
-            info = json.loads(failed['payload'])
-        except (ValueError, TypeError):
-            info = {}
-        # Only the newest request counts: an old one failing must not stop the buyer's new attempt
-        if info.get('checkout_id') == pushed['reference']:
-            last_failure = info.get('reason') or 'Payment was not completed.'
+
+    txn = refresh_payment(txn)
+    last_failure = last_payment_failure(txn['id'])
 
     paid_states = ('FUNDED', 'IN_TRANSIT', 'DELIVERED', 'INSPECTION',
                    'COMPLETED', 'DISPUTED', 'RESOLVED', 'REFUNDED')

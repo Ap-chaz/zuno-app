@@ -130,7 +130,8 @@ def settle_transaction(transaction_id, outcome, from_statuses, triggered_by,
             return SettleResult(False, "Transaction changed state; try again.",
                                 code='CONFLICT')
 
-        for ptype, amount, phone in payouts:
+        # An order made with a test key never held real money, so nothing may ever be sent for it.
+        for ptype, amount, phone in ([] if txn['is_test'] else payouts):
             cursor.execute("""
                 INSERT INTO payouts
                     (seller_id, transaction_id, payout_type, amount, mpesa_number, status)
@@ -158,6 +159,9 @@ def settle_transaction(transaction_id, outcome, from_statuses, triggered_by,
             details="; ".join(f"{t}: Ksh {a:,} -> {p}" for t, a, p in payouts))
     except Exception as e:
         print(f"[ESCROW] audit log failed for {transaction_id}: {e}")
+
+    from app.services.webhooks import emit
+    emit('escrow.refunded' if outcome == REFUND else 'escrow.completed', transaction_id)
 
     try:
         from app.services.trust_score import update_reputation_metrics

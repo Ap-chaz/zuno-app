@@ -100,7 +100,7 @@ def get_all_disputes():
             FROM disputes d
             JOIN transactions t ON t.id = d.transaction_id
             JOIN users u ON u.id = t.seller_id
-            WHERE d.status = %s
+            WHERE d.status = %s AND t.is_test = 0
             ORDER BY
                 CASE d.status
                     WHEN 'ESCALATED' THEN 1
@@ -123,7 +123,7 @@ def get_all_disputes():
             FROM disputes d
             JOIN transactions t ON t.id = d.transaction_id
             JOIN users u ON u.id = t.seller_id
-            WHERE d.status != 'RESOLVED'
+            WHERE d.status != 'RESOLVED' AND t.is_test = 0
             ORDER BY
                 CASE d.status
                     WHEN 'ESCALATED' THEN 1
@@ -304,6 +304,7 @@ def get_metrics():
                 'INSPECTION','DISPUTED')
                 THEN buyer_pays ELSE 0 END) as funds_in_escrow
         FROM transactions
+        WHERE is_test = 0 AND NOT (merchant_key_id IS NOT NULL AND status = 'PENDING')
     """)
     txn_metrics = cursor.fetchone()
 
@@ -321,13 +322,14 @@ def get_metrics():
     cursor.execute("""
         SELECT
             COUNT(*) as total_disputes,
-            SUM(CASE WHEN status='RESOLVED' THEN 1 ELSE 0 END)
+            SUM(CASE WHEN d.status='RESOLVED' THEN 1 ELSE 0 END)
                 as resolved,
-            SUM(CASE WHEN status='ESCALATED' THEN 1 ELSE 0 END)
+            SUM(CASE WHEN d.status='ESCALATED' THEN 1 ELSE 0 END)
                 as escalated,
-            SUM(CASE WHEN status NOT IN ('RESOLVED')
+            SUM(CASE WHEN d.status NOT IN ('RESOLVED')
                 THEN 1 ELSE 0 END) as open_disputes
-        FROM disputes
+        FROM disputes d JOIN transactions t ON t.id = d.transaction_id
+        WHERE t.is_test = 0
     """)
     dispute_metrics = cursor.fetchone()
 
@@ -822,7 +824,7 @@ def admin_transactions():
     """GET /api/admin/transactions?status=DISPUTED&q=text  (latest 500)"""
     status = (request.args.get('status') or '').upper()
     q = (request.args.get('q') or '').strip()[:60]
-    where, params = ['1=1'], []
+    where, params = ['t.is_test = 0'], []
     if status:
         where.append("t.status = %s"); params.append(status)
     if q:

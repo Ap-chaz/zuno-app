@@ -48,6 +48,7 @@ from app.utils.errors import err
 from app.services.escrow import settle_transaction, RELEASE
 from app.services.funding import check_gateway
 from app.services.notify import notify_phone
+from app.services.webhooks import email_guest, emit, is_guest
 from app.services.trust_score import update_reputation_metrics
 from app.services.sms import (
     send_sms,
@@ -453,6 +454,19 @@ def mark_shipped(transaction_id):
     user = current_user()
     if not user:
         return err('Account not found or suspended', 401, 'UNAUTHENTICATED')
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT * FROM transactions WHERE id = %s AND seller_id = %s",
+                   (transaction_id, user['id']))
+    txn = cursor.fetchone()
+    cursor.close()
+    if not txn:
+        return err('Transaction not found', 404, 'NOT_FOUND')
+    return ship_deal(txn, str(user['id']))
+
+
+def ship_deal(txn, actor):
+    """Mark as shipped from the current request. The caller has checked who is asking."""
+    transaction_id = txn['id']
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         data = request.form
@@ -462,15 +476,7 @@ def mark_shipped(transaction_id):
     receipt = request.files.get('receipt')
     if receipt and not receipt.filename:
         receipt = None
-
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT * FROM transactions WHERE id = %s AND seller_id = %s",
-                   (transaction_id, user['id']))
-    txn = cursor.fetchone()
-
-    if not txn:
-        cursor.close()
-        return err('Transaction not found', 404, 'NOT_FOUND')
 
     # Check the state before uploading anything
     if txn['status'] != 'FUNDED':
@@ -518,16 +524,18 @@ def mark_shipped(transaction_id):
         return err('This deal just changed. Refresh and try again.', 409, 'CONFLICT')
 
     log_transaction_action(
-        transaction_id, action='STATUS_CHANGED', performed_by=str(user['id']),
+        transaction_id, action='STATUS_CHANGED', performed_by=actor,
         old_value='FUNDED', new_value='IN_TRANSIT',
         details=f"Tracking: {tracking or 'none'}. Receipt photo: {receipt_url or 'none'}")
 
-    send_item_shipped_notification(
-        txn['buyer_phone'], txn['item_name'],
-        tracking, transaction_id, has_receipt=bool(receipt_url))
-    notify_phone(txn['buyer_phone'], 'Your item is on its way',
-                 f"'{txn['item_name']}' was marked as shipped. Inspect it, then approve or report a problem.",
-                 'transaction', transaction_id)
+    emit('escrow.shipped', transaction_id)
+    if not is_guest(txn):
+        send_item_shipped_notification(
+            txn['buyer_phone'], txn['item_name'],
+            tracking, transaction_id, has_receipt=bool(receipt_url))
+        notify_phone(txn['buyer_phone'], 'Your item is on its way',
+                     f"'{txn['item_name']}' was marked as shipped. Inspect it, then approve or report a problem.",
+                     'transaction', transaction_id)
 
     return jsonify({
         'message': 'Item marked as shipped. Buyer has been notified.',
@@ -559,11 +567,17 @@ def confirm_delivery(transaction_id):
     cursor.execute("SELECT * FROM transactions WHERE id = %s", (transaction_id,))
     txn = cursor.fetchone()
 
+    cursor.close()
     if not txn or party_role(txn, user) != 'buyer':
-        cursor.close()
         # Same answer whether it doesn't exist or isn't yours
         return err('Transaction not found', 404, 'NOT_FOUND')
+    return start_inspection(txn, str(user['id']))
 
+
+def start_inspection(txn, actor):
+    """The buyer has the item. The caller has checked that it really is the buyer asking."""
+    transaction_id = txn['id']
+    cursor = mysql.connection.cursor()
     now = datetime.now()
     inspection_ends = now + timedelta(hours=INSPECTION_HOURS)
 
@@ -586,20 +600,25 @@ def confirm_delivery(transaction_id):
     cursor.close()
 
     log_transaction_action(
-        transaction_id, action='STATUS_CHANGED', performed_by=str(user['id']),
+        transaction_id, action='STATUS_CHANGED', performed_by=actor,
         old_value='IN_TRANSIT', new_value='INSPECTION',
         details=f"Inspection window ends at {inspection_ends}")
 
-    if seller:
+    if seller and not txn['is_test']:
         send_sms(seller['phone_number'],
                  f"Zuno: Buyer confirmed receipt of '{txn['item_name']}'. "
                  f"The {INSPECTION_HOURS}-hour inspection window has started. "
                  f"Funds are released when the buyer approves or the window ends.")
 
-    send_sms(txn['buyer_phone'],
-             f"Zuno: You have {INSPECTION_HOURS} hours to inspect '{txn['item_name']}'. "
-             f"If satisfied, approve to release payment. If there is an issue, raise a "
-             f"dispute before {inspection_ends.strftime('%d %b %Y %H:%M')}.")
+    if not is_guest(txn):
+        send_sms(txn['buyer_phone'],
+                 f"Zuno: You have {INSPECTION_HOURS} hours to inspect '{txn['item_name']}'. "
+                 f"If satisfied, approve to release payment. If there is an issue, raise a "
+                 f"dispute before {inspection_ends.strftime('%d %b %Y %H:%M')}.")
+    email_guest(txn, 'Check your order',
+                f"You have {INSPECTION_HOURS} hours to check '{txn['item_name']}'. Open your private link to "
+                f"release the money, or to report a problem before "
+                f"{inspection_ends.strftime('%d %b %Y %H:%M')}. After that the seller is paid.")
 
     return jsonify({
         'message': f"Delivery confirmed. You have {INSPECTION_HOURS} hours to inspect the item.",
@@ -630,7 +649,6 @@ def approve_transaction(transaction_id):
     user = current_user()
     if not user:
         return err('Account not found or suspended', 401, 'UNAUTHENTICATED')
-    data = request.get_json(silent=True) or {}
 
     cursor = mysql.connection.cursor()
     cursor.execute("SELECT * FROM transactions WHERE id = %s", (transaction_id,))
@@ -640,9 +658,14 @@ def approve_transaction(transaction_id):
 
     if not txn or party_role(txn, user) != 'buyer':
         return err('Transaction not found', 404, 'NOT_FOUND')
+    return release_deal(txn, f"BUYER:{user['id']}")
 
-    result = settle_transaction(
-        transaction_id, RELEASE, ('INSPECTION',), triggered_by=f"BUYER:{user['id']}")
+
+def release_deal(txn, actor):
+    """The buyer is happy: pay the seller. The caller has checked that it is the buyer asking."""
+    transaction_id = txn['id']
+    data = request.get_json(silent=True) or {}
+    result = settle_transaction(transaction_id, RELEASE, ('INSPECTION',), triggered_by=actor)
 
     if not result.ok:
         status = 400 if result.code in ('BAD_STATE', 'CONFLICT') else 500
@@ -651,7 +674,7 @@ def approve_transaction(transaction_id):
                    status, result.code)
 
     # Optional rating (best effort; UNIQUE(transaction_id) prevents duplicates)
-    if data.get('rating'):
+    if data.get('rating') and not txn['is_test']:
         try:
             score = int(data['rating'])
             if 1 <= score <= 5:
@@ -672,7 +695,7 @@ def approve_transaction(transaction_id):
     cursor.execute("SELECT phone_number FROM users WHERE id = %s", (txn['seller_id'],))
     seller = cursor.fetchone()
     cursor.close()
-    if seller:
+    if seller and not txn['is_test']:
         send_delivery_confirmed_notification(
             seller['phone_number'], txn['item_name'], txn['seller_receives'])
         notify_phone(seller['phone_number'], 'Buyer approved the item',
@@ -793,6 +816,9 @@ def get_my_transactions():
     else:
         where.append("(t.seller_id = %s OR t.buyer_user_id = %s)")
         params += [user['id'], user['id']]
+    # Test orders live in the developer pages, and a shopper who only opened a checkout has not
+    # ordered anything yet.
+    where.append("t.is_test = 0 AND NOT (t.merchant_key_id IS NOT NULL AND t.status = 'PENDING')")
     if status_filter:
         where.append("t.status = %s"); params.append(status_filter.upper())
 

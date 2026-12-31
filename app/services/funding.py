@@ -21,6 +21,7 @@ from app.services.intasend import is_intasend_configured, verify_payment as inta
 from app.services.notify import notify_admins, notify_phone
 from app.services.paystack import is_paystack_configured, verify_payment as paystack_verify
 from app.services.sms import send_deal_funded_notification
+from app.services.webhooks import emit
 from app.utils.helpers import SUPPORT_EMAIL, log_security_event, log_transaction_action
 
 INIT_KINDS = ('STK_REQUEST', 'INTASEND_INIT', 'PAYSTACK_INIT')
@@ -133,6 +134,10 @@ def fund_transaction(txn, reference, amount_paid, also_known_as=(), source='MPES
     seller = cursor.fetchone()
     cursor.close()
 
+    cursor = conn.cursor()
+    cursor.execute("UPDATE checkout_sessions SET status = 'PAID' WHERE transaction_id = %s", (txn['id'],))
+    conn.commit()
+    cursor.close()
     for ref in refs:
         store_event('PAYMENT_USED', ref, {'transaction_id': txn['id']})
     log_transaction_action(
@@ -143,7 +148,9 @@ def fund_transaction(txn, reference, amount_paid, also_known_as=(), source='MPES
         log_security_event('PAYMENT_OVERPAID',
                            f"Txn {txn['id']} ref {reference}: paid {paid}, expected {expected}.")
 
-    if seller:
+    emit('escrow.funded', txn['id'])
+
+    if seller and not txn.get('is_test'):
         send_deal_funded_notification(
             seller['phone_number'], txn['item_name'], txn['seller_receives'], txn['id'])
         notify_phone(seller['phone_number'], 'Payment received in escrow',
