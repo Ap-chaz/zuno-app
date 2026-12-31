@@ -171,7 +171,15 @@ export function AutoCheck({
         />
         <span>
           I agree that ZUNO's partner Didit checks my ID and my face, and that my photos may be
-          handled outside Kenya for this.
+          handled outside Kenya for this.{" "}
+          <a
+            href="/privacy"
+            target="_blank"
+            rel="noreferrer"
+            className="text-foreground underline underline-offset-4"
+          >
+            How we use them
+          </a>
         </span>
       </label>
       <div className="mt-6">
