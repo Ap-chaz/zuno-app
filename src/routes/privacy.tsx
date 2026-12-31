@@ -34,7 +34,9 @@ export const Route = createFileRoute("/privacy")({
       <h2>3. Who we share it with</h2>
       <p>
         We share the minimum necessary data with: payment processors (M-Pesa, banks) to move funds;
-        our identity check provider, Didit, to confirm documents are genuine (see section 4); and
+        our identity check provider, Didit, to confirm documents are genuine (see section 4); our
+        file storage provider, Cloudinary, which keeps the photos and documents you send us, such as
+        ID photos, business certificates and dispute evidence, and may store them outside Kenya; and
         regulators or law enforcement where legally required. We do not sell your personal data to
         advertisers.
       </p>
