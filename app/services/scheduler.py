@@ -4,6 +4,7 @@
 #
 # JOBS
 #   auto_complete_expired_inspections  every 10 min  inspection window over -> release to seller
+#   open_unconfirmed_deliveries        every hour    shipped, buyer never confirmed -> warn, start inspection
 #   expire_old_contracts               every hour    seller never answered   -> EXPIRED
 #   process_pending_payouts            every 2 min   send queued M-Pesa B2C payouts / refunds
 #   flag_stuck_payouts                 every 15 min  payouts with no result   -> NEEDS_REVIEW
@@ -17,6 +18,7 @@
 # As a second safety net every job takes a MySQL named lock (GET_LOCK), so even
 # if two schedulers ever run, only one executes a given job at a time.
 
+import os
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -25,6 +27,12 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 MAX_PAYOUT_ATTEMPTS = 3
+
+# Shipped, but the buyer never tapped "received": after this many days we start the
+# inspection window for them. 0 turns this off.
+AUTO_INSPECT_AFTER_SHIP_DAYS = int(os.getenv('AUTO_INSPECT_AFTER_SHIP_DAYS', 7))
+# Longer than the normal window, because the buyer has not told us they have the item.
+UNCONFIRMED_WINDOW_HOURS = int(os.getenv('UNCONFIRMED_WINDOW_HOURS', 48))
 
 
 @contextmanager
@@ -85,6 +93,77 @@ def auto_complete_expired_inspections(app):
                          f"Ksh {int(txn['seller_receives']):,} is being sent to your M-Pesa. "
                          f"Transaction ID: {txn['id']}")
                 print(f"[SCHEDULER] Auto-completed {txn['id']}")
+
+
+# ── 1b. Buyer never confirmed delivery ────────────────────────
+
+def open_unconfirmed_deliveries(app):
+    """
+    Seller shipped, buyer never confirmed receipt -> without this the seller's money
+    stays in escrow until somebody opens a dispute.
+
+    This job NEVER releases money. It moves IN_TRANSIT -> INSPECTION and warns the
+    buyer, who then has UNCONFIRMED_WINDOW_HOURS to approve or raise a dispute. If
+    they stay silent, auto_complete_expired_inspections releases as usual.
+    delivered_at stays NULL: nobody confirmed the delivery.
+    """
+    if AUTO_INSPECT_AFTER_SHIP_DAYS <= 0:
+        return
+    with app.app_context():
+        from app import mysql
+        from app.services.notify import notify_phone
+        from app.services.sms import send_sms
+        from app.utils.helpers import log_transaction_action
+
+        with job_lock('unconfirmed_deliveries') as got:
+            if not got:
+                return
+            now = datetime.now()
+            cutoff = now - timedelta(days=AUTO_INSPECT_AFTER_SHIP_DAYS)
+            ends = now + timedelta(hours=UNCONFIRMED_WINDOW_HOURS)
+            cursor = mysql.connection.cursor()
+            cursor.execute("""
+                SELECT t.id, t.buyer_phone, t.item_name, u.phone_number AS seller_phone
+                FROM transactions t
+                JOIN users u ON u.id = t.seller_id
+                WHERE t.status = 'IN_TRANSIT' AND t.shipped_at <= %s
+                ORDER BY t.shipped_at LIMIT 100
+            """, (cutoff,))
+            overdue = cursor.fetchall()
+            mysql.connection.commit()
+
+            for txn in overdue:
+                # Guarded by status: a dispute or confirmation a moment ago wins.
+                cursor.execute("""
+                    UPDATE transactions SET status = 'INSPECTION',
+                           inspection_starts_at = %s, inspection_ends_at = %s
+                    WHERE id = %s AND status = 'IN_TRANSIT'
+                """, (now, ends, txn['id']))
+                changed = cursor.rowcount == 1
+                mysql.connection.commit()
+                if not changed:
+                    continue
+
+                deadline = ends.strftime('%d %b %Y %H:%M')
+                log_transaction_action(
+                    txn['id'], action='STATUS_CHANGED', performed_by='SYSTEM:UNCONFIRMED_DELIVERY',
+                    old_value='IN_TRANSIT', new_value='INSPECTION',
+                    details=f"No confirmation {AUTO_INSPECT_AFTER_SHIP_DAYS} days after shipping. "
+                            f"Window ends at {ends}")
+                send_sms(txn['buyer_phone'],
+                         f"Zuno: Did you get '{txn['item_name']}'? If it has not arrived or "
+                         f"something is wrong, raise a dispute before {deadline}. "
+                         f"After that the seller is paid. Transaction ID: {txn['id']}")
+                notify_phone(txn['buyer_phone'], 'Has your item arrived?',
+                             f"If '{txn['item_name']}' has not arrived or something is wrong, raise a "
+                             f"dispute before {deadline}. After that the seller is paid.",
+                             'transaction', txn['id'])
+                send_sms(txn['seller_phone'],
+                         f"Zuno: The buyer has not confirmed receiving '{txn['item_name']}'. "
+                         f"We have asked them to check. If they report no problem by {deadline}, "
+                         f"you will be paid. Transaction ID: {txn['id']}")
+                print(f"[SCHEDULER] Inspection opened for unconfirmed delivery {txn['id']}")
+            cursor.close()
 
 
 # ── 2. Expire unanswered contracts ────────────────────────────
@@ -297,6 +376,8 @@ def lift_expired_suspensions(app):
 def _add_jobs(scheduler, app):
     scheduler.add_job(auto_complete_expired_inspections, args=[app], trigger='interval',
                       minutes=10, id='auto_complete_inspections', replace_existing=True)
+    scheduler.add_job(open_unconfirmed_deliveries, args=[app], trigger='interval',
+                      hours=1, id='open_unconfirmed_deliveries', replace_existing=True)
     scheduler.add_job(expire_old_contracts, args=[app], trigger='interval',
                       hours=1, id='expire_contracts', replace_existing=True)
     scheduler.add_job(process_pending_payouts, args=[app], trigger='interval',

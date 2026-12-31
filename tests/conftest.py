@@ -8,6 +8,10 @@ os.environ.update({
     'LINK_SIGNING_SECRET': 'test-link-secret-0123456789',
     'MPESA_CALLBACK_SECRET': 'test-callback-secret-0123456789',
     'FRONTEND_URL': 'http://localhost:3000',
+    # A dummy key makes send_sms() reach the FakeSMS below; Brevo off so no real SMS can go out.
+    'AT_API_KEY': 'test-key',
+    'BREVO_SMS_ENABLED': '',
+    'BREVO_API_KEY': '',
 })
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
