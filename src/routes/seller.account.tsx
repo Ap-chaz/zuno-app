@@ -3,6 +3,7 @@ import { getAvatarInitial } from "@/lib/user-display";
 import {
   BadgeCheck,
   Bell,
+  Code,
   FileText,
   HelpCircle,
   IdCard,
@@ -78,6 +79,12 @@ function SellerAccount() {
         />
         <ListRow icon={Wallet} label="Payouts" to="/seller/transactions" />
         <ListRow icon={Users} label="Customers" to="/seller/customers" />
+        <ListRow
+          icon={Code}
+          label="Pay button for your website"
+          note="Keys, webhooks and code to copy"
+          to="/seller/developers"
+        />
       </RowGroup>
       <RowGroup title="Your account">
         <ListRow icon={User} label="Settings" to="/seller/settings" />

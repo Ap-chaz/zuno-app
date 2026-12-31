@@ -58,12 +58,15 @@ import { Route as AuthLoginRouteImport } from './routes/auth.login'
 import { Route as AuthRoleRouteImport } from './routes/auth.role'
 import { Route as AuthSignupRouteImport } from './routes/auth.signup'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
+import { Route as CheckoutSessionIdRouteImport } from './routes/checkout.$sessionId'
+import { Route as DealTransactionIdRouteImport } from './routes/deal.$transactionId'
 import { Route as PayTransactionIdRouteImport } from './routes/pay.$transactionId'
 import { Route as SellerIndexRouteImport } from './routes/seller.index'
 import { Route as SellerAccountRouteImport } from './routes/seller.account'
 import { Route as SellerContractsRouteImport } from './routes/seller.contracts'
 import { Route as SellerCustomersRouteImport } from './routes/seller.customers'
 import { Route as SellerDeliveriesRouteImport } from './routes/seller.deliveries'
+import { Route as SellerDevelopersRouteImport } from './routes/seller.developers'
 import { Route as SellerDisputesRouteImport } from './routes/seller.disputes'
 import { Route as SellerHelpRouteImport } from './routes/seller.help'
 import { Route as SellerNotificationsRouteImport } from './routes/seller.notifications'
@@ -323,6 +326,16 @@ const AuthVerifyRoute = AuthVerifyRouteImport.update({
   path: '/auth/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CheckoutSessionIdRoute = CheckoutSessionIdRouteImport.update({
+  id: '/checkout/$sessionId',
+  path: '/checkout/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DealTransactionIdRoute = DealTransactionIdRouteImport.update({
+  id: '/deal/$transactionId',
+  path: '/deal/$transactionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PayTransactionIdRoute = PayTransactionIdRouteImport.update({
   id: '/pay/$transactionId',
   path: '/pay/$transactionId',
@@ -351,6 +364,11 @@ const SellerCustomersRoute = SellerCustomersRouteImport.update({
 const SellerDeliveriesRoute = SellerDeliveriesRouteImport.update({
   id: '/deliveries',
   path: '/deliveries',
+  getParentRoute: () => SellerRoute,
+} as any)
+const SellerDevelopersRoute = SellerDevelopersRouteImport.update({
+  id: '/developers',
+  path: '/developers',
   getParentRoute: () => SellerRoute,
 } as any)
 const SellerDisputesRoute = SellerDisputesRouteImport.update({
@@ -467,11 +485,14 @@ export interface FileRoutesByFullPath {
   '/auth/role': typeof AuthRoleRoute
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/checkout/$sessionId': typeof CheckoutSessionIdRoute
+  '/deal/$transactionId': typeof DealTransactionIdRoute
   '/pay/$transactionId': typeof PayTransactionIdRoute
   '/seller/account': typeof SellerAccountRoute
   '/seller/contracts': typeof SellerContractsRoute
   '/seller/customers': typeof SellerCustomersRoute
   '/seller/deliveries': typeof SellerDeliveriesRoute
+  '/seller/developers': typeof SellerDevelopersRoute
   '/seller/disputes': typeof SellerDisputesRoute
   '/seller/help': typeof SellerHelpRoute
   '/seller/notifications': typeof SellerNotificationsRoute
@@ -535,11 +556,14 @@ export interface FileRoutesByTo {
   '/auth/role': typeof AuthRoleRoute
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/checkout/$sessionId': typeof CheckoutSessionIdRoute
+  '/deal/$transactionId': typeof DealTransactionIdRoute
   '/pay/$transactionId': typeof PayTransactionIdRoute
   '/seller/account': typeof SellerAccountRoute
   '/seller/contracts': typeof SellerContractsRoute
   '/seller/customers': typeof SellerCustomersRoute
   '/seller/deliveries': typeof SellerDeliveriesRoute
+  '/seller/developers': typeof SellerDevelopersRoute
   '/seller/disputes': typeof SellerDisputesRoute
   '/seller/help': typeof SellerHelpRoute
   '/seller/notifications': typeof SellerNotificationsRoute
@@ -606,11 +630,14 @@ export interface FileRoutesById {
   '/auth/role': typeof AuthRoleRoute
   '/auth/signup': typeof AuthSignupRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/checkout/$sessionId': typeof CheckoutSessionIdRoute
+  '/deal/$transactionId': typeof DealTransactionIdRoute
   '/pay/$transactionId': typeof PayTransactionIdRoute
   '/seller/account': typeof SellerAccountRoute
   '/seller/contracts': typeof SellerContractsRoute
   '/seller/customers': typeof SellerCustomersRoute
   '/seller/deliveries': typeof SellerDeliveriesRoute
+  '/seller/developers': typeof SellerDevelopersRoute
   '/seller/disputes': typeof SellerDisputesRoute
   '/seller/help': typeof SellerHelpRoute
   '/seller/notifications': typeof SellerNotificationsRoute
@@ -678,11 +705,14 @@ export interface FileRouteTypes {
     | '/auth/role'
     | '/auth/signup'
     | '/auth/verify'
+    | '/checkout/$sessionId'
+    | '/deal/$transactionId'
     | '/pay/$transactionId'
     | '/seller/account'
     | '/seller/contracts'
     | '/seller/customers'
     | '/seller/deliveries'
+    | '/seller/developers'
     | '/seller/disputes'
     | '/seller/help'
     | '/seller/notifications'
@@ -746,11 +776,14 @@ export interface FileRouteTypes {
     | '/auth/role'
     | '/auth/signup'
     | '/auth/verify'
+    | '/checkout/$sessionId'
+    | '/deal/$transactionId'
     | '/pay/$transactionId'
     | '/seller/account'
     | '/seller/contracts'
     | '/seller/customers'
     | '/seller/deliveries'
+    | '/seller/developers'
     | '/seller/disputes'
     | '/seller/help'
     | '/seller/notifications'
@@ -816,11 +849,14 @@ export interface FileRouteTypes {
     | '/auth/role'
     | '/auth/signup'
     | '/auth/verify'
+    | '/checkout/$sessionId'
+    | '/deal/$transactionId'
     | '/pay/$transactionId'
     | '/seller/account'
     | '/seller/contracts'
     | '/seller/customers'
     | '/seller/deliveries'
+    | '/seller/developers'
     | '/seller/disputes'
     | '/seller/help'
     | '/seller/notifications'
@@ -874,6 +910,8 @@ export interface RootRouteChildren {
   AuthRoleRoute: typeof AuthRoleRoute
   AuthSignupRoute: typeof AuthSignupRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
+  CheckoutSessionIdRoute: typeof CheckoutSessionIdRoute
+  DealTransactionIdRoute: typeof DealTransactionIdRoute
   PayTransactionIdRoute: typeof PayTransactionIdRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -1223,6 +1261,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/checkout/$sessionId': {
+      id: '/checkout/$sessionId'
+      path: '/checkout/$sessionId'
+      fullPath: '/checkout/$sessionId'
+      preLoaderRoute: typeof CheckoutSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deal/$transactionId': {
+      id: '/deal/$transactionId'
+      path: '/deal/$transactionId'
+      fullPath: '/deal/$transactionId'
+      preLoaderRoute: typeof DealTransactionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pay/$transactionId': {
       id: '/pay/$transactionId'
       path: '/pay/$transactionId'
@@ -1263,6 +1315,13 @@ declare module '@tanstack/react-router' {
       path: '/deliveries'
       fullPath: '/seller/deliveries'
       preLoaderRoute: typeof SellerDeliveriesRouteImport
+      parentRoute: typeof SellerRoute
+    }
+    '/seller/developers': {
+      id: '/seller/developers'
+      path: '/developers'
+      fullPath: '/seller/developers'
+      preLoaderRoute: typeof SellerDevelopersRouteImport
       parentRoute: typeof SellerRoute
     }
     '/seller/disputes': {
@@ -1408,6 +1467,7 @@ interface SellerRouteChildren {
   SellerContractsRoute: typeof SellerContractsRoute
   SellerCustomersRoute: typeof SellerCustomersRoute
   SellerDeliveriesRoute: typeof SellerDeliveriesRoute
+  SellerDevelopersRoute: typeof SellerDevelopersRoute
   SellerDisputesRoute: typeof SellerDisputesRoute
   SellerHelpRoute: typeof SellerHelpRoute
   SellerNotificationsRoute: typeof SellerNotificationsRoute
@@ -1425,6 +1485,7 @@ const SellerRouteChildren: SellerRouteChildren = {
   SellerContractsRoute: SellerContractsRoute,
   SellerCustomersRoute: SellerCustomersRoute,
   SellerDeliveriesRoute: SellerDeliveriesRoute,
+  SellerDevelopersRoute: SellerDevelopersRoute,
   SellerDisputesRoute: SellerDisputesRoute,
   SellerHelpRoute: SellerHelpRoute,
   SellerNotificationsRoute: SellerNotificationsRoute,
@@ -1475,6 +1536,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoleRoute: AuthRoleRoute,
   AuthSignupRoute: AuthSignupRoute,
   AuthVerifyRoute: AuthVerifyRoute,
+  CheckoutSessionIdRoute: CheckoutSessionIdRoute,
+  DealTransactionIdRoute: DealTransactionIdRoute,
   PayTransactionIdRoute: PayTransactionIdRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

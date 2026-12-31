@@ -5,5 +5,7 @@ Disallow: /admin/*
 Disallow: /app/
 Disallow: /seller/
 Disallow: /pay/
+Disallow: /checkout/
+Disallow: /deal/
 
 Sitemap: https://escrowzuno.co.ke/sitemap.xml

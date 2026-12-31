@@ -23,7 +23,8 @@ import zunoLogo from "@/assets/zuno-logo-new.png";
 
 // Route prefixes that render their own chrome (PhoneFrame, admin
 // shell, auth screens) and should NOT get the marketing SiteNav/SiteFooter.
-const APP_PREFIXES = ["/app", "/auth", "/seller", "/admin"];
+// /checkout and /deal are for shoppers from other websites and have their own simple frame.
+const APP_PREFIXES = ["/app", "/auth", "/seller", "/admin", "/checkout", "/deal"];
 // Standalone app-native screens (own TopBar/PhoneFrame) that live outside
 // those prefixes but still shouldn't get the marketing chrome.
 const APP_ROUTES = ["/help"];
