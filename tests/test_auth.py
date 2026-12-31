@@ -108,7 +108,7 @@ def test_unknown_number_gets_same_answer_and_no_sms(client, H):
 
 
 def test_seller_directory_is_public_and_private_fields_hidden(client, H):
-    s = H.make_user('seller', tier=1); H.make_user('buyer')
+    s = H.make_user('seller', tier=2); H.make_user('seller', tier=1); H.make_user('buyer')
     r = client.get('/api/sellers')
     assert r.status_code == 200
     rows = r.get_json()['sellers']

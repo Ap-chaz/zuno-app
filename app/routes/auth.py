@@ -543,7 +543,8 @@ def update_profile():
         return jsonify({'error': 'No data provided'}), 400
 
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT full_name, email, role, verification_status FROM users WHERE id = %s", (user_id,))
+    cursor.execute("SELECT full_name, business_name, seller_tier, email, role, verification_status "
+                   "FROM users WHERE id = %s", (user_id,))
     me = cursor.fetchone()
     cursor.close()
     if not me:
@@ -567,6 +568,10 @@ def update_profile():
             # account trade under somebody else's name.
             return err(f"Your name was checked against your ID and cannot be changed. "
                        f"Email {SUPPORT_EMAIL} if it is wrong.", 400, 'NAME_LOCKED')
+
+    if me['seller_tier'] >= 2 and updates.get('business_name', me['business_name']) != me['business_name']:
+        return err(f"Your business name was checked against its papers and cannot be changed. "
+                   f"Email {SUPPORT_EMAIL} if it is wrong.", 400, 'NAME_LOCKED')
 
     # Allow switching between buyer and seller roles (never to or from admin)
     req_role = str(data.get('role') or '').lower()

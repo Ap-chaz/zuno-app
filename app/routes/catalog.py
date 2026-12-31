@@ -7,12 +7,10 @@
 # descriptions and prices.
 #
 # KEY RULE:
-# Only VERIFIED sellers can list products.
-# Only VERIFIED sellers can add external links.
-# Unverified sellers see an upgrade prompt instead.
+# Products can no longer be added: a business shows its social media pages instead (see
+# business.py). Ones added before can still be read, changed and removed.
 #
 # ENDPOINTS:
-# POST /api/catalog/add              → add a product
 # GET  /api/catalog/seller/<id>      → view seller's products
 # GET  /api/catalog/search           → search all products
 # PUT  /api/catalog/<id>/update      → update a product
@@ -22,8 +20,9 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import mysql
+from app.services.business import IS_BUSINESS
 from app.utils.security import check_rate_limit
-from app.utils.validators import bounded_int, validate_required_fields, validate_amount
+from app.utils.validators import bounded_int, validate_amount
 
 catalog_bp = Blueprint('catalog', __name__)
 
@@ -72,94 +71,6 @@ def _clean_product(data):
     return out
 
 
-# ══════════════════════════════════════════════════════════════
-# ENDPOINT 1 — ADD PRODUCT
-# ══════════════════════════════════════════════════════════════
-
-@catalog_bp.route('/add', methods=['POST'])
-@jwt_required()
-def add_product():
-    """
-    POST /api/catalog/add
-
-    Verified seller adds a product to their catalog.
-    Only verified sellers can do this.
-
-    Expected body:
-    {
-        "name": "Nike Air Max 2026",
-        "description": "Brand new Nike Air Max, available in sizes 39-45",
-        "price": 8500,
-        "category": "Footwear",
-        "photos": ["https://cloudinary.com/photo1.jpg"],
-        "external_link": "https://instagram.com/p/xxx"  (verified only)
-    }
-    """
-    user_id = get_jwt_identity()
-    data = request.get_json(silent=True)
-
-    valid, error = validate_required_fields(
-        data, ['name', 'price']
-    )
-    if not valid:
-        return jsonify({'error': error}), 400
-
-    try:
-        product = _clean_product(data)
-    except ValueError as e:
-        return jsonify({'error': str(e)}), 400
-
-    cursor = mysql.connection.cursor()
-
-    # Get seller details
-    cursor.execute("""
-        SELECT id, is_verified, verification_status
-        FROM users
-        WHERE id = %s AND role = 'seller'
-    """, (user_id,))
-
-    seller = cursor.fetchone()
-
-    if not seller:
-        cursor.close()
-        return jsonify({'error': 'Seller account not found'}), 404
-
-    # Only verified sellers can list products
-    if not seller['is_verified']:
-        cursor.close()
-        return jsonify({
-            'error': 'Only verified sellers can list products. '
-                     'Please apply for verification first.',
-            'verification_status': seller['verification_status'],
-            'next_step': 'POST /api/auth/apply-verification'
-        }), 403
-
-    cursor.execute("""
-        INSERT INTO product_catalog (
-            seller_id, name, description,
-            price, category, photos, external_link
-        ) VALUES (%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        user_id,
-        product['name'],
-        product.get('description', ''),
-        product['price'],
-        product.get('category', 'General'),
-        product.get('photos'),
-        product.get('external_link')
-    ))
-
-    product_id = cursor.lastrowid
-    mysql.connection.commit()
-    cursor.close()
-
-    return jsonify({
-        'message': 'Product listed successfully.',
-        'product_id': product_id,
-        'note': 'Buyers can now find your product '
-                'and initiate a deal directly.'
-    }), 201
-
 
 # ══════════════════════════════════════════════════════════════
 # ENDPOINT 2 — GET SELLER CATALOG
@@ -177,11 +88,11 @@ def get_seller_catalog(seller_id):
     cursor = mysql.connection.cursor()
 
     # Get seller info
-    cursor.execute("""
-        SELECT full_name, business_name,
-               is_verified, profile_photo
-        FROM users
-        WHERE id = %s AND is_active = TRUE
+    cursor.execute(f"""
+        SELECT u.full_name, u.business_name,
+               u.is_verified, u.profile_photo
+        FROM users u
+        WHERE u.id = %s AND {IS_BUSINESS}
     """, (seller_id,))
 
     seller = cursor.fetchone()
@@ -264,9 +175,9 @@ def search_products():
     cursor = mysql.connection.cursor()
 
     # Build search query dynamically
-    # Only show products from verified sellers
+    # Only show products from verified businesses
     # who are visible in search
-    search_query = """
+    search_query = f"""
         SELECT
             p.id, p.name, p.description,
             p.price, p.category, p.photos,
@@ -283,8 +194,7 @@ def search_products():
         JOIN users u ON u.id = p.seller_id
         LEFT JOIN seller_reputation r ON r.seller_id = u.id
         WHERE p.is_available = TRUE
-        AND u.is_active = TRUE
-        AND u.is_verified = TRUE
+        AND {IS_BUSINESS}
         AND (r.is_visible_in_search = TRUE OR r.seller_id IS NULL)
         AND p.price BETWEEN %s AND %s
     """
@@ -407,9 +317,8 @@ def delete_product(product_id):
     """
     DELETE /api/catalog/<product_id>
 
-    Removes a product from the seller's catalog.
-    We soft delete — mark as unavailable, not actually delete.
-    This preserves data integrity for past transactions.
+    Removes a product for good. Past deals keep their own copy of the item name and price.
+    To take one off the page for a while, set is_available to false instead.
     """
     user_id = get_jwt_identity()
 
@@ -424,12 +333,7 @@ def delete_product(product_id):
         cursor.close()
         return jsonify({'error': 'Product not found'}), 404
 
-    # Soft delete — mark unavailable
-    cursor.execute("""
-        UPDATE product_catalog
-        SET is_available = FALSE
-        WHERE id = %s
-    """, (product_id,))
+    cursor.execute("DELETE FROM product_catalog WHERE id = %s", (product_id,))
 
     mysql.connection.commit()
     cursor.close()
@@ -455,7 +359,7 @@ def get_product(product_id):
     """
     cursor = mysql.connection.cursor()
 
-    cursor.execute("""
+    cursor.execute(f"""
         SELECT
             p.*,
             u.full_name as seller_name,
@@ -473,7 +377,7 @@ def get_product(product_id):
         LEFT JOIN seller_reputation r ON r.seller_id = u.id
         WHERE p.id = %s
         AND p.is_available = TRUE
-        AND u.is_active = TRUE
+        AND {IS_BUSINESS}
     """, (product_id,))
 
     product = cursor.fetchone()

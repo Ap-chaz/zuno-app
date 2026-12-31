@@ -394,13 +394,13 @@ def test_admin_pages_refuse_everyone_else(app, client, H):
     assert checked > 15
 
 
-def test_product_links_cannot_run_code(client, H):
-    s = H.make_user('seller', tier=1)
-    p = {'name': 'Shoe', 'price': 500, 'description': 'x'}
+def test_product_links_cannot_run_code(client, H, db):
+    s = H.make_user('seller', tier=2)
+    db.x("INSERT INTO product_catalog (id, seller_id, name, price) VALUES (1, %s, 'Shoe', 500)", (s['id'],))
+    change = lambda **p: client.put('/api/catalog/1/update', headers=s['h'], json=p).status_code
     for bad in ('javascript:alert(1)', 'http://a.com', 'https://a.com/"onclick="x'):
-        assert client.post('/api/catalog/add', headers=s['h'], json={**p, 'external_link': bad}).status_code == 400
-        assert client.post('/api/catalog/add', headers=s['h'], json={**p, 'photos': [bad]}).status_code == 400
-    assert client.post('/api/catalog/add', headers=s['h'], json={**p, 'external_link': 'https://a.com/x'}).status_code == 201
+        assert change(external_link=bad) == 400 and change(photos=[bad]) == 400
+    assert change(external_link='https://a.com/x') == 200
 
 
 def test_nonsense_in_the_address_is_not_a_crash(client):

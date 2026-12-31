@@ -1,33 +1,118 @@
 # app/services/email.py
 #
-# Handles all email sending for the Zuno platform.
+# Every email ZUNO sends. They share one design: `_page` builds it, `_send` delivers it.
 #
-# WHY EMAIL VERIFICATION MATTERS:
-# 1. Confirms the email address actually belongs to the user
-# 2. Gives us a reliable channel for important notifications
-# 3. Required for password reset functionality
-# 4. Builds trust — users know Zuno can reach them
-#
-# HOW THE VERIFICATION LINK WORKS:
-# We generate a long random token e.g:
-# "a3f9k2p8x7q1b4d8c2e5f6a3f9k2p8x7"
-# We save it in the database linked to the user's email.
-# We send the user a link containing that token:
-# https://zuno.co.ke/verify-email?token=a3f9k2p8x7q1b4d8...
-# When they click it, we find the token in our database,
-# confirm it belongs to their account, and mark email verified.
-# The token is then deleted — it can never be used again.
+# Email programs ignore most modern styling, so this uses tables and styles written on each tag.
+# Anything typed by a person goes through `escape` before it reaches the HTML.
 
+import os
+import secrets
+import threading
+from datetime import datetime, timedelta
+from html import escape
+
+import requests
 from flask import current_app
 from flask_mail import Message
+
 from app import mail, mysql
-from app.utils.helpers import SUPPORT_EMAIL, mask_contact, mask_codes
-import secrets
-import os
-from html import escape
-import threading
-import requests
-from datetime import datetime, timedelta
+from app.utils.helpers import SUPPORT_EMAIL, mask_codes, mask_contact
+
+INK, MUTED, SAND, LINE, GOLD = '#040f22', '#5b6272', '#f7f4ee', '#e6e2d9', '#ffb42e'
+FONT = "font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;"
+
+
+# ── The design ───────────────────────────────────────────────
+
+def _site():
+    return os.getenv('FRONTEND_URL', 'http://localhost:3000').rstrip('/')
+
+
+def _hello(name):
+    return f"Hello {(name or '').split(' ')[0].strip() or 'there'},"
+
+
+def _p(text, small=False):
+    size, colour = ('13px', MUTED) if small else ('15px', INK)
+    return (f'<p style="margin:0 0 16px;{FONT}font-size:{size};line-height:1.6;color:{colour};'
+            f'word-break:break-word">{text}</p>')
+
+
+def _button(label, link):
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr>'
+            f'<td bgcolor="{GOLD}" style="border-radius:999px"><a href="{escape(link)}" style="display:inline-block;'
+            f'padding:14px 28px;{FONT}font-size:15px;font-weight:600;line-height:20px;color:{INK};'
+            f'text-decoration:none">{label}</a></td></tr></table>')
+
+
+def _box(inner):
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            f'style="margin:8px 0 24px"><tr><td bgcolor="{SAND}" style="border-radius:16px;padding:20px">{inner}'
+            f'</td></tr></table>')
+
+
+def _page(title, preview, body):
+    """`preview` is the grey line an inbox shows beside the subject."""
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{escape(title)}</title>
+</head>
+<body style="margin:0;padding:0;background:{SAND}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{escape(preview)}{'&#847;&zwnj;&nbsp;' * 60}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{SAND}">
+<tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
+<tr><td bgcolor="#ffffff" style="border:1px solid {LINE};border-radius:16px;padding:32px 28px 16px">
+<img src="{escape(_site())}/email-logo.png" width="47" height="44" alt="ZUNO" style="display:block;border:0;{FONT}font-size:18px;font-weight:700;color:{INK}">
+<h1 style="margin:28px 0 16px;{FONT}font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-0.02em;color:{INK}">{escape(title)}</h1>
+{body}
+</td></tr>
+<tr><td style="padding:20px 28px;{FONT}font-size:12px;line-height:1.6;color:{MUTED}">
+Need help? <a href="mailto:{SUPPORT_EMAIL}" style="color:{MUTED}">{SUPPORT_EMAIL}</a><br>
+ZUNO holds the money until the buyer is happy. Nairobi, Kenya.
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>"""
+
+
+def _text(name, *parts):
+    return '\n\n'.join([_hello(name), *parts, f"The ZUNO team\nNeed help? {SUPPORT_EMAIL}"])
+
+
+# ── Delivery ─────────────────────────────────────────────────
+
+def _send(email, name, subject, html, text, reply_to=SUPPORT_EMAIL):
+    """Returns False if it could not be handed over. Never raises: an email must not break a payment."""
+    if not email:
+        return False
+    subject = ' '.join(subject.split())[:200]       # one line, so nobody can add email headers
+    if os.getenv('BREVO_API_KEY'):
+        return _send_via_brevo(email, name, subject, html, text, reply_to=reply_to)
+    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
+        print(f"[EMAIL DEV - not sent] '{mask_codes(subject)}' for {mask_contact(email)}")
+        return True
+    try:
+        msg = Message(subject=subject, recipients=[email], body=text, html=html, reply_to=reply_to)
+        app = current_app._get_current_object()
+
+        def _later():
+            with app.app_context():
+                try:
+                    mail.send(msg)
+                except Exception as exc:
+                    print(f"[EMAIL ERROR] '{mask_codes(subject)}' for {mask_contact(email)}: {exc}")
+        threading.Thread(target=_later, daemon=True).start()
+        return True
+    except Exception as e:
+        print(f"[EMAIL ERROR] '{mask_codes(subject)}' for {mask_contact(email)}: {e}")
+        return False
 
 
 def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None, reply_to=None):
@@ -36,7 +121,7 @@ def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None,
     if not api_key:
         return False
     sender_email = os.getenv('BREVO_SENDER_EMAIL') or os.getenv('MAIL_DEFAULT_SENDER') or 'escrowzuno@gmail.com'
-    sender_name = os.getenv('BREVO_SENDER_NAME', 'Zuno Escrow')
+    sender_name = os.getenv('BREVO_SENDER_NAME', 'ZUNO')
     payload = {
         "sender": {"name": sender_name, "email": sender_email},
         "to": [{"email": to_email, "name": to_name or to_email}],
@@ -71,104 +156,30 @@ def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None,
     return True
 
 
+# ── The emails ───────────────────────────────────────────────
+
 def send_otp_email(email, full_name, otp_code):
-    """Sends the 6-digit OTP code to the user's email address via Brevo (or SMTP fallback)."""
-    if not email:
-        return False
-    subject = f"{otp_code} is your Zuno verification code"
-    text_body = (
-        f"Hello {full_name or 'there'},\n\n"
-        f"Your Zuno verification code is: {otp_code}\n\n"
-        f"This code is valid for 10 minutes. Never share this code with anyone.\n\n"
-        f"The Zuno Team"
-    )
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-    <div style="background-color: #1a1a2e; padding: 20px; border-radius: 8px; text-align: center;">
-        <h1 style="color: #ffffff; margin: 0;">ZUNO</h1>
-        <p style="color: #a0a0b0; margin: 5px 0;">Secure Escrow Platform</p>
-    </div>
-    <div style="padding: 30px 0; text-align: center;">
-        <h2 style="color: #1a1a2e;">Hello {escape(full_name or 'there')},</h2>
-        <p style="color: #444; font-size: 16px; line-height: 1.6;">
-            Use the 6-digit verification code below to verify your Zuno account:
-        </p>
-        <div style="margin: 28px auto; padding: 18px 28px; display: inline-block; background-color: #f4f3ff; border: 2px dashed #4f46e5; border-radius: 12px; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #1a1a2e;">
-            {otp_code}
-        </div>
-        <p style="color: #666; font-size: 14px;">
-            Valid for <strong>10 minutes</strong>. Never share this code with anyone.
-        </p>
-    </div>
-</body>
-</html>
-    """
-    if os.getenv('BREVO_API_KEY'):
-        return _send_via_brevo(email, full_name, subject, html_body, text_body)
-    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(mask_codes(f"[OTP EMAIL DEV - not sent] To {mask_contact(email)}: code is {otp_code}"))
-        return True
-    try:
-        msg = Message(subject=subject, recipients=[email], body=text_body, html=html_body)
-        app = current_app._get_current_object()
-        def _send_async(app_obj, message):
-            with app_obj.app_context():
-                try:
-                    mail.send(message)
-                except Exception as exc:
-                    print(f"[EMAIL ERROR] OTP email failed for {mask_contact(email)}: {exc}")
-        threading.Thread(target=_send_async, args=(app, msg), daemon=True).start()
-        return True
-    except Exception as e:
-        print(f"[EMAIL ERROR] OTP email failed for {mask_contact(email)}: {e}")
-        return False
+    """The 6-digit code for signing in, confirming a phone number or choosing a new password."""
+    warning = "Nobody from ZUNO will ever ask you for it. If you didn't ask for a code, ignore this email."
+    code = (f'<p style="margin:0;{FONT}font-size:32px;line-height:40px;font-weight:700;letter-spacing:8px;'
+            f'text-align:center;color:{INK}">{escape(str(otp_code))}</p>')
+    return _send(
+        email, full_name, f"{otp_code} is your ZUNO code",
+        _page('Your code', 'It works for 10 minutes.',
+              _p(escape(_hello(full_name))) + _p('Type this code on ZUNO. It works for 10 minutes.')
+              + _box(code) + _p(warning, small=True)),
+        _text(full_name, f"Your ZUNO code is {otp_code}. It works for 10 minutes.", warning))
 
 
 def generate_verification_token():
-    """
-    Generates a cryptographically secure random token.
-    
-    secrets.token_urlsafe() generates a URL-safe random string.
-    We use 32 bytes which gives us a 43-character token.
-    The probability of two identical tokens is astronomically low —
-    roughly 1 in 2^256. Effectively impossible to guess.
-    
-    Example output: "a3F9k2P8x7Q1b4D8c2E5f6G7h8I9j0K1L2M3n4O5"
-    """
     return secrets.token_urlsafe(32)
 
 
 def send_verification_email(user_id, email, full_name):
-    """
-    Generates a verification token and sends it to the user's email.
-    
-    Called automatically when:
-    - A new user registers with an email address
-    - A user updates their email address
-    - A user requests a new verification email
-    
-    Args:
-        user_id   : the user's database ID
-        email     : the email address to verify
-        full_name : used to personalize the email greeting
-    
-    Returns:
-        True  if email was sent successfully
-        False if sending failed
-    """
-    # Generate a unique token for this verification
+    """Saves a new confirmation link (it replaces any older one, and lasts 24 hours) and emails it."""
     token = generate_verification_token()
-    
-    # Token expires in 24 hours
     expires_at = datetime.now() + timedelta(hours=24)
-    
     cursor = mysql.connection.cursor()
-    
-    # Save token to database
-    # If a verification record already exists for this user,
-    # replace it with the new one (handles resend case)
     cursor.execute("""
         INSERT INTO email_verifications
             (user_id, email, token, expires_at)
@@ -184,270 +195,72 @@ def send_verification_email(user_id, email, full_name):
     ))
     mysql.connection.commit()
     cursor.close()
-    
-    # Build the verification link
-    # In development: http://localhost:3000/verify-email?token=xxx
-    # In production:  https://zuno.co.ke/verify-email?token=xxx
-    frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
-    verification_link = f"{frontend_url}/verify-email?token={token}"
-    
-    # Build and send the email
-    subject = "Verify your Zuno email address"
-    text_body = f"""
-Hello {full_name},
 
-Welcome to Zuno! Please verify your email address by clicking the link below:
-
-{verification_link}
-
-This link expires in 24 hours.
-
-If you did not create a Zuno account, please ignore this email.
-
-The Zuno Team
-{SUPPORT_EMAIL}
-    """
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-    
-    <div style="background-color: #1a1a2e; padding: 20px; border-radius: 8px; text-align: center;">
-        <h1 style="color: #ffffff; margin: 0;">ZUNO</h1>
-        <p style="color: #a0a0b0; margin: 5px 0;">Secure Escrow Platform</p>
-    </div>
-    
-    <div style="padding: 30px 0;">
-        <h2 style="color: #1a1a2e;">Hello {escape(full_name or 'there')},</h2>
-        
-        <p style="color: #444; font-size: 16px; line-height: 1.6;">
-            Welcome to Zuno! We need to verify your email address 
-            to keep your account secure.
-        </p>
-        
-        <div style="text-align: center; margin: 35px 0;">
-            <a href="{verification_link}" 
-               style="background-color: #4f46e5; 
-                      color: white; 
-                      padding: 14px 32px; 
-                      text-decoration: none; 
-                      border-radius: 6px; 
-                      font-size: 16px;
-                      font-weight: bold;">
-                Verify My Email
-            </a>
-        </div>
-        
-        <p style="color: #666; font-size: 14px;">
-            Or copy and paste this link into your browser:
-        </p>
-        <p style="color: #4f46e5; font-size: 13px; word-break: break-all;">
-            {verification_link}
-        </p>
-        
-        <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
-        
-        <p style="color: #999; font-size: 13px;">
-            ⏰ This link expires in <strong>24 hours</strong>.<br>
-            🔒 If you did not create a Zuno account, ignore this email.<br>
-            ❓ Need help? Contact us at {SUPPORT_EMAIL}
-        </p>
-    </div>
-    
-    <div style="background-color: #f5f5f5; padding: 15px; 
-                border-radius: 8px; text-align: center;">
-        <p style="color: #999; font-size: 12px; margin: 0;">
-            © 2026 Zuno. Secure escrow for social commerce in Kenya.
-        </p>
-    </div>
-    
-</body>
-</html>
-    """
-    if os.getenv('BREVO_API_KEY'):
-        return _send_via_brevo(email, full_name, subject, html_body, text_body)
-
-    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(f"[EMAIL DEV - not sent] Verification link for {mask_contact(email)}")
-        return True
-
-    try:
-        msg = Message(
-            subject=subject,
-            recipients=[email],
-            body=text_body,
-            html=html_body,
-        )
-        
-        app = current_app._get_current_object()
-        def _send_async(app_obj, message):
-            with app_obj.app_context():
-                try:
-                    mail.send(message)
-                    print(f"[EMAIL] Verification email sent to {mask_contact(email)}")
-                except Exception as exc:
-                    print(f"[EMAIL ERROR] Failed to send to {mask_contact(email)}: {str(exc)}")
-        threading.Thread(target=_send_async, args=(app, msg), daemon=True).start()
-        return True
-        
-    except Exception as e:
-        print(f"[EMAIL ERROR] Failed to send to {mask_contact(email)}: {str(e)}")
-        return False
+    link = f"{_site()}/verify-email?token={token}"
+    why = "We use it to send your codes and to tell you about your money. The link works for 24 hours."
+    ignore = "Didn't make a ZUNO account? Ignore this email."
+    return _send(
+        email, full_name, 'Confirm your email address',
+        _page('Confirm your email', 'One tap and you are done.',
+              _p(escape(_hello(full_name))) + _p('Please confirm that this is your email address. ' + why)
+              + _button('Confirm my email', link)
+              + _p(f'Button not working? Open this link:<br><a href="{escape(link)}" style="color:{MUTED};'
+                   f'word-break:break-all">{escape(link)}</a>', small=True)
+              + _p(ignore, small=True)),
+        _text(full_name, 'Please confirm that this is your email address:', link, why, ignore))
 
 
 def send_welcome_email(email, full_name):
-    """
-    Sends a welcome email after successful email verification.
-    Simple confirmation that their account is fully set up.
-    """
-    if os.getenv('BREVO_API_KEY'):
-        site = os.getenv('FRONTEND_URL', 'http://localhost:3000')
-        text = (f"Hello {full_name or 'there'},\n\nYour email has been verified and your Zuno account is "
-                f"active.\n\nLog in at: {site}/auth/login\n\nThe Zuno Team\n{SUPPORT_EMAIL}")
-        html = '<br>'.join(escape(text).split('\n'))
-        return _send_via_brevo(email, full_name, "Welcome to Zuno — Your account is ready!",
-                               f"<html><body style=\"font-family: Arial, sans-serif\">{html}</body></html>", text)
-    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(f"[EMAIL DEV - not sent] Welcome email for {mask_contact(email)}")
-        return True
-    try:
-        msg = Message(
-            subject="Welcome to Zuno — Your account is ready!",
-            recipients=[email]
-        )
-        
-        msg.body = f"""
-Hello {full_name},
-
-Your email has been verified and your Zuno account is fully active.
-
-You can now:
-- Create escrow deals and share payment links
-- Build your seller reputation
-- Access all Zuno features
-
-Log in at: {os.getenv('FRONTEND_URL', 'http://localhost:3000')}
-
-The Zuno Team
-        """
-        
-        msg.html = f"""
-<!DOCTYPE html>
-<html>
-<body style="font-family: Arial, sans-serif; max-width: 600px; 
-             margin: 0 auto; padding: 20px;">
-    
-    <div style="background-color: #1a1a2e; padding: 20px; 
-                border-radius: 8px; text-align: center;">
-        <h1 style="color: #ffffff; margin: 0;">ZUNO</h1>
-    </div>
-    
-    <div style="padding: 30px 0; text-align: center;">
-        <div style="font-size: 60px;">🎉</div>
-        <h2 style="color: #1a1a2e;">You are all set, {escape(full_name or 'there')}!</h2>
-        <p style="color: #444; font-size: 16px;">
-            Your Zuno account is fully verified and ready to use.
-        </p>
-        
-        <a href="{os.getenv('FRONTEND_URL', 'http://localhost:3000')}/auth/login"
-           style="background-color: #4f46e5; color: white;
-                  padding: 14px 32px; text-decoration: none;
-                  border-radius: 6px; font-size: 16px; font-weight: bold;">
-            Go to My Dashboard
-        </a>
-    </div>
-    
-</body>
-</html>
-        """
-        
-        app = current_app._get_current_object()
-        def _send_welcome_async(app_obj, message):
-            with app_obj.app_context():
-                try:
-                    mail.send(message)
-                except Exception as exc:
-                    print(f"[EMAIL ERROR] Welcome email failed for {mask_contact(email)}: {str(exc)}")
-        threading.Thread(target=_send_welcome_async, args=(app, msg), daemon=True).start()
-        return True
-        
-    except Exception as e:
-        print(f"[EMAIL ERROR] Welcome email failed for {mask_contact(email)}: {str(e)}")
-        return False
+    """Sent once the email address is confirmed."""
+    steps = [('The buyer pays ZUNO', 'We hold the money, so nobody can run off with it.'),
+             ('The seller sends the item', 'They can see that the money is already there.'),
+             ('The buyer checks it', 'Then we pay the seller by M-Pesa.')]
+    rows = ''.join(
+        f'<tr><td width="40" valign="top" style="padding:8px 0"><div style="width:28px;height:28px;border-radius:14px;'
+        f'background:#ffffff;{FONT}font-size:13px;font-weight:600;line-height:28px;text-align:center;color:{INK}">{n}'
+        f'</div></td><td style="padding:8px 0;{FONT}font-size:14px;line-height:1.5;color:{MUTED}">'
+        f'<strong style="font-weight:600;color:{INK}">{a}</strong><br>{b}</td></tr>' for n, (a, b) in enumerate(steps, 1))
+    link = f"{_site()}/auth/login"
+    return _send(
+        email, full_name, 'Welcome to ZUNO',
+        _page('Welcome to ZUNO', 'Your email is confirmed. Here is how a deal works.',
+              _p(escape(_hello(full_name))) + _p('Your email is confirmed. This is how every deal works:')
+              + _box(f'<table role="presentation" cellpadding="0" cellspacing="0" border="0">{rows}</table>')
+              + _button('Open ZUNO', link)),
+        _text(full_name, 'Your email is confirmed. This is how every deal works:',
+              '\n'.join(f"{n}. {a}. {b}" for n, (a, b) in enumerate(steps, 1)), link))
 
 
 def send_guest_email(email, name, title, body, link):
-    """A store shopper has no account, so their private link travels in every email. Never raises."""
-    text = (f"Hello {name or 'there'},\n\n{body}\n\n{link}\n\nThis link is only for you. Anyone who has it "
-            f"can release your money, so do not share it, not even with the seller.\n\n"
-            f"Need help? {SUPPORT_EMAIL}")
-    html = (f"<html><body style=\"font-family: Arial, sans-serif; color: #141a29\">"
-            f"<p>Hello {escape(name or 'there')},</p><p>{escape(body)}</p>"
-            f"<p><a href=\"{escape(link)}\" style=\"display:inline-block;padding:12px 22px;border-radius:24px;"
-            f"background:#f5b22e;color:#141a29;text-decoration:none;font-weight:bold\">Open my order</a></p>"
-            f"<p style=\"color:#6b7280;font-size:13px\">This link is only for you. Anyone who has it can release "
-            f"your money, so do not share it, not even with the seller.<br>Need help? {SUPPORT_EMAIL}</p>"
-            f"</body></html>")
-    try:
-        if os.getenv('BREVO_API_KEY'):
-            return _send_via_brevo(email, name, title, html, text, reply_to=SUPPORT_EMAIL)
-        if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-            print(f"[EMAIL DEV - not sent] '{title}' for {mask_contact(email)}")
-            return True
-        mail.send(Message(subject=title, recipients=[email], body=text, html=html, reply_to=SUPPORT_EMAIL))
-        return True
-    except Exception as e:
-        print(f"[EMAIL ERROR] '{title}' for {mask_contact(email)}: {e}")
-        return False
+    """A store shopper has no account, so their private link travels in every email."""
+    warning = ("This link is only for you. Anyone who has it can release your money, so don't share it, "
+               "not even with the seller.")
+    return _send(
+        email, name, title,
+        _page(title, body, _p(escape(_hello(name))) + _p(escape(body)) + _button('Open my order', link)
+              + _p(warning, small=True)),
+        _text(name, body, link, warning))
 
 
 def send_security_email(email, name, title, body):
-    """Something about how this account is protected has changed. Never raises."""
-    text = f"Hello {name},\n\n{body}\n\nNeed help? {SUPPORT_EMAIL}"
-    html = (f"<html><body style=\"font-family: Arial, sans-serif; color: #141a29\">"
-            f"<p>Hello {escape(name)},</p><p>{escape(body)}</p>"
-            f"<p style=\"color:#6b7280;font-size:13px\">Need help? {SUPPORT_EMAIL}</p></body></html>")
-    try:
-        if os.getenv('BREVO_API_KEY'):
-            return _send_via_brevo(email, name, f"ZUNO: {title}", html, text)
-        if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-            print(f"[EMAIL DEV - not sent] '{title}' for {mask_contact(email)}")
-            return True
-        mail.send(Message(subject=f"ZUNO: {title}", recipients=[email], body=text, html=html))
-        return True
-    except Exception as e:
-        print(f"[EMAIL ERROR] '{title}' for {mask_contact(email)}: {e}")
-        return False
+    """Something about how this account is protected has changed."""
+    when = (datetime.now() + timedelta(hours=3)).strftime('%d %b %Y, %H:%M').lstrip('0') + ' Nairobi time'
+    return _send(
+        email, name, f"ZUNO: {title}",
+        _page(title, body, _p(escape(_hello(name))) + _p(escape(body)) + _p(when, small=True)),
+        _text(name, body, when))
 
 
 def send_support_email(ticket_id, name, email, subject, message):
     """
     Every support message goes to SUPPORT_EMAIL. Replying to it writes back to the person.
-    Never raises: the message is already saved for the admin panel.
+    The message is already saved for the admin panel.
     """
-    title = ' '.join(f"[Support #{ticket_id}] {subject}".split())[:200]     # one line, no headers
-    text = f"From: {name} <{email}>\nMessage #{ticket_id}\n\n{message}"
-    html = (f"<html><body style=\"font-family: Arial, sans-serif\">"
-            f"<p><strong>{escape(name)}</strong> ({escape(email)})</p>"
-            f"<p><strong>{escape(subject)}</strong></p>"
-            f"<p style=\"white-space: pre-wrap\">{escape(message)}</p></body></html>")
-    if os.getenv('BREVO_API_KEY'):
-        return _send_via_brevo(SUPPORT_EMAIL, 'ZUNO Support', title, html, text, reply_to=email)
-    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(f"[EMAIL DEV - not sent] Support message #{ticket_id} for {SUPPORT_EMAIL}")
-        return True
-    try:
-        msg = Message(subject=title, recipients=[SUPPORT_EMAIL], body=text, html=html, reply_to=email)
-        app = current_app._get_current_object()
-
-        def _send_async():
-            with app.app_context():
-                try:
-                    mail.send(msg)
-                except Exception as exc:
-                    print(f"[EMAIL ERROR] Support message #{ticket_id}: {exc}")
-        threading.Thread(target=_send_async, daemon=True).start()
-        return True
-    except Exception as e:
-        print(f"[EMAIL ERROR] Support message #{ticket_id}: {e}")
-        return False
+    words = f'<div style="{FONT}font-size:15px;line-height:1.6;color:{INK};white-space:pre-wrap;word-break:break-word">'
+    return _send(
+        SUPPORT_EMAIL, 'ZUNO Support', f"[Support #{ticket_id}] {subject}",
+        _page(subject, message[:120],
+              _p(f'<strong style="font-weight:600">{escape(name)}</strong><br>{escape(email)}')
+              + _box(f'{words}{escape(message)}</div>')
+              + _p(f'Message #{ticket_id}. Reply to this email to answer them.', small=True)),
+        f"From: {name} <{email}>\nMessage #{ticket_id}\n\n{message}", reply_to=email)

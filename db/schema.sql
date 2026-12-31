@@ -100,6 +100,29 @@ CREATE TABLE IF NOT EXISTS kyc_submissions (
   UNIQUE KEY uq_kyc_seller (seller_id)
 );
 
+-- A seller's application to be a verified business. users.seller_tier decides who is one.
+-- status: SUBMITTED, APPROVED, REJECTED, or REMOVED when an admin takes it back
+CREATE TABLE IF NOT EXISTS business_profiles (
+  seller_id INT PRIMARY KEY,
+  business_name VARCHAR(190) NOT NULL,
+  registration_number VARCHAR(40) NOT NULL DEFAULT '',
+  kra_pin VARCHAR(20) NOT NULL DEFAULT '',
+  category VARCHAR(60) NOT NULL DEFAULT 'Other',
+  location VARCHAR(120) NOT NULL DEFAULT '',
+  instagram VARCHAR(60) NULL,       -- handles only; the server makes the links
+  facebook VARCHAR(60) NULL,
+  tiktok VARCHAR(60) NULL,
+  whatsapp VARCHAR(20) NULL,
+  certificate_url VARCHAR(500) NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+  reason VARCHAR(400) NULL,
+  submitted_at DATETIME NULL,
+  reviewed_at DATETIME NULL,
+  reviewed_by INT NULL,
+  KEY ix_business_status (status),
+  FOREIGN KEY (seller_id) REFERENCES users(id)
+);
+
 -- One row for each automatic ID and selfie check (app/services/identity.py)
 -- state: OPEN, then one of APPROVED, REVIEW, DECLINED, CLOSED
 CREATE TABLE IF NOT EXISTS identity_sessions (

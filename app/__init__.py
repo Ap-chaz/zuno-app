@@ -294,6 +294,7 @@ def create_app(run_scheduler=None):
     from app.routes.merchant import checkout_bp, developers_bp
     from app.routes.two_factor import two_factor_bp
     from app.routes.identity import identity_bp
+    from app.routes.business import business_admin_bp, business_bp
 
     app.register_blueprint(auth_bp,         url_prefix='/api/auth')
     app.register_blueprint(two_factor_bp,   url_prefix='/api/auth/2fa')
@@ -307,6 +308,8 @@ def create_app(run_scheduler=None):
     app.register_blueprint(reputation_bp,   url_prefix='/api/reputation')
     app.register_blueprint(catalog_bp,      url_prefix='/api/catalog')
     app.register_blueprint(admin_bp,        url_prefix='/api/admin')
+    app.register_blueprint(business_bp,     url_prefix='/api/business')
+    app.register_blueprint(business_admin_bp, url_prefix='/api/admin/businesses')
     app.register_blueprint(sellers_bp,      url_prefix='/api/sellers')
     app.register_blueprint(notifications_bp, url_prefix='/api/notifications')
     app.register_blueprint(support_bp,      url_prefix='/api/support')

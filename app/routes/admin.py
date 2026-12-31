@@ -316,7 +316,8 @@ def get_metrics():
             (SELECT COUNT(*) FROM users WHERE role = 'seller') as total_sellers,
             (SELECT COUNT(*) FROM users WHERE role = 'seller' AND is_verified = TRUE) as verified_sellers,
             (SELECT COUNT(*) FROM kyc_submissions WHERE status IN ('SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'RESUBMITTED'))
-                as pending_verification
+                as pending_verification,
+            (SELECT COUNT(*) FROM business_profiles WHERE status = 'SUBMITTED') as pending_businesses
     """)
     user_metrics = cursor.fetchone()
 
@@ -681,18 +682,27 @@ def set_seller_tier(user_id):
         return err('tier must be 1 or 2', 400, 'VALIDATION_ERROR')
 
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT id, full_name, phone_number, is_verified, seller_tier "
+    cursor.execute("SELECT id, full_name, phone_number, is_verified, verification_status, seller_tier "
                    "FROM users WHERE id = %s AND role = 'seller'", (user_id,))
     user = cursor.fetchone()
     if not user:
         cursor.close()
         return err('Seller not found', 404, 'NOT_FOUND')
-    if not user['is_verified']:
+    # A business hidden from buyers has is_verified off, and must still be possible to take back
+    if not user['is_verified'] and user['verification_status'] != 'VERIFIED':
         cursor.close()
         return err('Seller must pass KYC verification first.', 400, 'NOT_VERIFIED')
 
     cursor.execute("UPDATE users SET seller_tier = %s, verification_notes = %s WHERE id = %s",
                    (tier, str(data['notes'])[:500], user_id))
+    # Keep the application in step, so it doesn't stay in the queue or show an old answer
+    if tier == 2:
+        cursor.execute("UPDATE users u JOIN business_profiles b ON b.seller_id = u.id "
+                       "SET u.business_name = b.business_name, b.status = 'APPROVED', b.reason = NULL "
+                       "WHERE u.id = %s", (user_id,))
+    else:
+        cursor.execute("UPDATE business_profiles SET status = 'REMOVED', reason = %s "
+                       "WHERE seller_id = %s AND status = 'APPROVED'", (str(data['notes'])[:400], user_id))
     mysql.connection.commit()
     cursor.close()
 

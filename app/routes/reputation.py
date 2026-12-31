@@ -29,6 +29,7 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import mysql
+from app.services.business import IS_BUSINESS
 from app.utils.validators import bounded_int, validate_required_fields
 from app.services.trust_score import update_reputation_metrics
 from datetime import datetime
@@ -41,6 +42,7 @@ reputation_bp = Blueprint('reputation', __name__)
 # ══════════════════════════════════════════════════════════════
 
 @reputation_bp.route('/seller/<int:seller_id>', methods=['GET'])
+@jwt_required(optional=True)
 def get_seller_reputation(seller_id):
     """
     GET /api/reputation/seller/<seller_id>
@@ -57,8 +59,9 @@ def get_seller_reputation(seller_id):
     """
     cursor = mysql.connection.cursor()
 
-    cursor.execute("""
+    cursor.execute(f"""
         SELECT
+            {IS_BUSINESS} AS is_business,
             u.id,
             u.full_name,
             u.business_name,
@@ -92,7 +95,8 @@ def get_seller_reputation(seller_id):
 
     seller = cursor.fetchone()
 
-    if not seller:
+    # Like GET /api/sellers/<id>: only a verified business is shown to people who are not signed in
+    if not seller or not (seller.pop('is_business') or get_jwt_identity()):
         cursor.close()
         return jsonify({'error': 'Seller not found'}), 404
 
@@ -368,7 +372,7 @@ def get_leaderboard():
     GET /api/reputation/leaderboard?limit=10
 
     Returns top sellers on the platform ranked by trust score.
-    Only shows sellers who are visible in search.
+    Only shows verified businesses that are visible in search.
 
     Like Airbnb's Superhost section — showcases the most
     trusted sellers and encourages others to build reputation.
@@ -377,7 +381,7 @@ def get_leaderboard():
 
     cursor = mysql.connection.cursor()
 
-    cursor.execute("""
+    cursor.execute(f"""
         SELECT
             u.id,
             u.full_name,
@@ -393,7 +397,7 @@ def get_leaderboard():
         FROM seller_reputation r
         JOIN users u ON u.id = r.seller_id
         WHERE r.is_visible_in_search = TRUE
-        AND u.is_active = TRUE
+        AND {IS_BUSINESS}
         AND r.total_transactions >= 1
         ORDER BY r.trust_score DESC, r.total_transactions DESC
         LIMIT %s
