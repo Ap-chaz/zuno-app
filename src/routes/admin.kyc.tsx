@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { AdminGate } from "@/components/zuno/AdminGate";
 import { AdminPage, AskDialog, type Ask } from "@/components/zuno/dash/admin";
-import { Lines, wideGold, wideRed } from "@/components/zuno/dash/ui";
-import { useAdminKyc, useReviewKyc } from "@/hooks/queries/useAdmin";
+import { Lines, textLink, wideGold, wideRed } from "@/components/zuno/dash/ui";
+import { useAdminKyc, useKycPhotos, useReviewKyc } from "@/hooks/queries/useAdmin";
 import { errorMessage } from "@/lib/api/client";
 import type { AdminKycItem } from "@/services/admin.service";
 
@@ -46,6 +46,8 @@ function AdminKyc() {
 function KycCard({ item: k }: { item: AdminKycItem }) {
   const review = useReviewKyc();
   const [ask, setAsk] = useState<Ask | null>(null);
+  const looked = useKycPhotos(k.id, k.automatic);
+  const photos = k.automatic ? looked.data : k;
 
   const submit = (decision: "APPROVED" | "REJECTED", reason = "") =>
     review.mutate(
@@ -64,7 +66,7 @@ function KycCard({ item: k }: { item: AdminKycItem }) {
 
   const rows: [string, string][] = [
     ["Phone", k.phone],
-    ["ID number", k.nationalId],
+    ["ID number", k.nationalId || "Not read"],
   ];
   if (k.email) rows.push(["Email", k.email]);
   if (k.dob) rows.push(["Date of birth", k.dob]);
@@ -78,11 +80,32 @@ function KycCard({ item: k }: { item: AdminKycItem }) {
       <div className="mt-2">
         <Lines rows={rows} />
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3">
-        <Photo label="ID front" url={k.idFrontUrl} />
-        <Photo label="ID back" url={k.idBackUrl} />
-        <Photo label="Selfie" url={k.selfieUrl} />
-      </div>
+      {k.automatic && (
+        <div className="mt-4 rounded-[12px] bg-surface-2 p-4 text-[14px]">
+          <p className="font-semibold">The automatic check needs you to decide</p>
+          {k.problems.length > 0 && (
+            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+              {k.problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {looked.isError ? (
+        <p className="mt-4 text-[14px] text-muted-foreground">
+          The photos couldn't be loaded.{" "}
+          <button type="button" onClick={() => looked.refetch()} className={textLink}>
+            Try again
+          </button>
+        </p>
+      ) : (
+        <div className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3">
+          <Photo label="ID front" url={photos?.idFrontUrl} />
+          <Photo label="ID back" url={photos?.idBackUrl} />
+          <Photo label="Selfie" url={photos?.selfieUrl} />
+        </div>
+      )}
       <div className="mt-6 grid grid-cols-2 gap-2.5">
         <button
           type="button"
@@ -107,7 +130,7 @@ function KycCard({ item: k }: { item: AdminKycItem }) {
         </button>
         <button
           type="button"
-          disabled={review.isPending}
+          disabled={review.isPending || (k.automatic && !photos)}
           onClick={() => submit("APPROVED")}
           className={wideGold}
         >

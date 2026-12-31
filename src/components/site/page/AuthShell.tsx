@@ -11,6 +11,7 @@ export function AuthShell({
   back,
   photo,
   photoPosition = "50% 50%",
+  width = "wide",
   children,
 }: {
   title: string;
@@ -19,6 +20,8 @@ export function AuthShell({
   /** Leave out for long forms, which then sit alone in the middle. */
   photo?: string;
   photoPosition?: string;
+  /** Without a photo: "narrow" suits a few fields, "wide" a long form. */
+  width?: "narrow" | "wide";
   children: ReactNode;
 }) {
   return (
@@ -45,12 +48,12 @@ export function AuthShell({
         <main
           className={
             "mx-auto w-full pt-8 lg:my-auto lg:pb-16 lg:pt-4 " +
-            (photo ? "max-w-[420px]" : "max-w-[640px]")
+            (photo || width === "narrow" ? "max-w-[420px]" : "max-w-[640px]")
           }
         >
-          <h1 className="b-h2">{title}</h1>
-          {intro && <div className="mt-3 text-muted-foreground">{intro}</div>}
-          <div className="mt-8">{children}</div>
+          <h1 className="text-[26px] leading-[1.2] tracking-[-0.03em] sm:text-[28px]">{title}</h1>
+          {intro && <div className="mt-2 text-[15px] text-muted-foreground">{intro}</div>}
+          <div className="mt-7">{children}</div>
         </main>
       </div>
       {photo && (
@@ -66,7 +69,7 @@ export function AuthShell({
               aria-hidden
               className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
             />
-            <p className="b-h3 absolute inset-x-10 bottom-10 max-w-[16ch] font-semibold">
+            <p className="absolute inset-x-10 bottom-10 max-w-[18ch] text-[24px] font-semibold leading-[1.25] tracking-[-0.025em]">
               We hold the money until it arrives.
             </p>
           </div>
@@ -77,34 +80,37 @@ export function AuthShell({
 }
 
 export const inputBox = (error?: boolean) =>
-  "flex h-14 items-center gap-3 rounded-[14px] border bg-background px-4 transition-colors focus-within:border-foreground " +
-  (error ? "border-destructive" : "border-border");
+  "flex h-12 items-center gap-3 rounded-[12px] border bg-background px-3.5 transition-[border-color,box-shadow] focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground " +
+  (error ? "border-destructive" : "border-foreground/20");
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string;
+  hint?: string;
   trailing?: ReactNode;
 }
 
 /** A labelled input. Works with react-hook-form's register(). */
-export function TextField({ label, error, trailing, ...input }: TextFieldProps) {
+export function TextField({ label, error, hint, trailing, ...input }: TextFieldProps) {
   return (
     <div>
       <label className="block">
-        <span className="mb-2 block text-[15px] font-medium">{label}</span>
+        <span className="mb-1.5 block text-[14px] font-medium">{label}</span>
         <span className={inputBox(Boolean(error))}>
           <input
             {...input}
             aria-invalid={Boolean(error)}
-            className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground"
+            className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground/70 sm:text-[15px]"
           />
           {trailing}
         </span>
       </label>
-      {error && (
-        <p role="alert" className="mt-1.5 text-[14px] text-destructive">
+      {error ? (
+        <p role="alert" className="mt-1.5 text-[13px] text-destructive">
           {error}
         </p>
+      ) : (
+        hint && <p className="mt-1.5 text-[13px] text-muted-foreground">{hint}</p>
       )}
     </div>
   );
@@ -137,7 +143,7 @@ export function SubmitButton({
       type={type}
       onClick={onClick}
       disabled={busy || !ready}
-      className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary text-[16px] font-semibold text-[var(--room-navy)] transition-opacity hover:opacity-90 disabled:opacity-60"
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-[var(--room-navy)] transition-opacity hover:opacity-90 disabled:opacity-60"
     >
       {busy && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}

@@ -62,6 +62,8 @@ function clearBiometricSession() {
   window.localStorage.removeItem(BIOMETRIC_USER_KEY);
 }
 
+const mockBackupCodes = () => ["DEMO2-CODE2", "DEMO3-CODE3", "DEMO4-CODE4", "DEMO5-CODE5"];
+
 const MOCK_ACCOUNTS_KEY = "zuno_mock_accounts";
 
 function readMockAccounts(): Record<string, User> {
@@ -113,6 +115,26 @@ function buildMockUser(overrides: Partial<User> = {}): User {
     createdAt: new Date().toISOString(),
     ...overrides,
   };
+}
+
+const TWO_FACTOR_KEY = "zuno_two_factor";
+const MOCK_TWO_FACTOR_KEY = "zuno_mock_two_factor";
+
+/** An admin whose password was right and who now owes a code from their authenticator app. */
+export interface TwoFactorStep {
+  mode: "setup" | "login";
+  ticket: string;
+}
+
+/** What /auth/kyc shows about the automatic ID check. */
+export interface KycCheck {
+  status: User["kycStatus"];
+  message: string;
+  rejectionReason?: string;
+  dealLimit?: number;
+  /** False: automatic checks are off, so the person uploads photos. */
+  automatic: boolean;
+  check?: { state: "OPEN" | "APPROVED" | "REVIEW" | "DECLINED" | "CLOSED"; reason?: string };
 }
 
 const PENDING_PHONE_KEY = "zuno_pending_phone";
@@ -179,6 +201,13 @@ export const authService = {
     }
     if (env.useMockApi) {
       const id = input.identifier.trim();
+      if (id.toLowerCase().startsWith("admin@")) {
+        const mode = window.localStorage.getItem(MOCK_TWO_FACTOR_KEY) ? "login" : "setup";
+        throw new ApiError("Enter your code.", 403, "TWO_FACTOR_REQUIRED", {
+          two_factor: mode,
+          ticket: id,
+        });
+      }
       const session: AuthSession = {
         user:
           readMockAccounts()[id.toLowerCase()] ??
@@ -188,8 +217,7 @@ export const authService = {
             email: id.includes("@") ? id : "",
             phone: id.includes("@") ? "" : id,
             name: nameFromIdentifier(input.identifier),
-            // Mock only: an email starting with "admin@" gets the admin role so the admin screens can be previewed.
-            role: id.toLowerCase().startsWith("admin@") ? "admin" : "buyer",
+            role: "buyer",
           }),
         token: `mock-token-${Date.now()}`,
       };
@@ -278,6 +306,102 @@ export const authService = {
   setPendingEmail,
   getPendingEmail,
 
+  /**
+   * True when a failed sign-in only needs the admin's authenticator code. Remembers the step (for
+   * this tab only) so /auth/two-factor can finish it.
+   */
+  needsTwoFactor(err: unknown): boolean {
+    if (!(err instanceof ApiError) || err.code !== "TWO_FACTOR_REQUIRED") return false;
+    const step: TwoFactorStep = {
+      mode: err.data?.two_factor === "setup" ? "setup" : "login",
+      ticket: String(err.data?.ticket ?? ""),
+    };
+    window.sessionStorage.setItem(TWO_FACTOR_KEY, JSON.stringify(step));
+    return true;
+  },
+
+  twoFactorStep(): TwoFactorStep | null {
+    try {
+      return JSON.parse(window.sessionStorage.getItem(TWO_FACTOR_KEY) ?? "null") as TwoFactorStep | null;
+    } catch {
+      return null;
+    }
+  },
+
+  /** A new secret for the authenticator app. Nothing is saved until the first code is right. */
+  async twoFactorSetup(ticket: string): Promise<{ secret: string; address: string; setup: string }> {
+    if (env.useMockApi) {
+      const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+      return mockResolve({
+        secret,
+        address: `otpauth://totp/ZUNO%20Demo?secret=${secret}&issuer=ZUNO%20Demo`,
+        setup: "demo",
+      });
+    }
+    return apiClient.post("/auth/2fa/setup", { ticket });
+  },
+
+  /** Finishes an admin's sign-in. `setup` is only sent the first time, and brings back the backup codes. */
+  async twoFactorFinish(input: { ticket: string; code: string; setup?: string }): Promise<string[]> {
+    let session: AuthSession;
+    let backupCodes: string[] = [];
+    if (env.useMockApi) {
+      // Mock: any 6 digits work.
+      if (!/^\d{6}$/.test(input.code)) return mockReject("That code isn't right.", 400, "CODE_INVALID");
+      session = await mockResolve({
+        user: mockUser({
+          id: idFromIdentifier(input.ticket),
+          email: input.ticket,
+          name: nameFromIdentifier(input.ticket),
+          role: "admin",
+        }),
+        token: `mock-token-${Date.now()}`,
+      });
+      if (input.setup) backupCodes = mockBackupCodes();
+      window.localStorage.setItem(MOCK_TWO_FACTOR_KEY, "1");
+    } else {
+      const res = await apiClient.post<{
+        token: string;
+        user: Record<string, unknown>;
+        backup_codes?: string[];
+      }>(input.setup ? "/auth/2fa/enable" : "/auth/2fa/login", input);
+      session = { token: res.token, user: mapUser(res.user) };
+      backupCodes = res.backup_codes ?? [];
+    }
+    window.sessionStorage.removeItem(TWO_FACTOR_KEY);
+    persistSession(session);
+    if (getBiometricSession()) saveBiometricSession(session);
+    window.dispatchEvent(new Event(USER_UPDATED_EVENT));
+    return backupCodes;
+  },
+
+  async twoFactorState(): Promise<{ enabledAt: string; backupCodesLeft: number }> {
+    if (env.useMockApi) return mockResolve({ enabledAt: new Date().toISOString(), backupCodesLeft: 8 });
+    const r = await apiClient.get<{ enabled_at: string; backup_codes_left: number }>("/auth/2fa");
+    return { enabledAt: r.enabled_at, backupCodesLeft: r.backup_codes_left };
+  },
+
+  async newBackupCodes(code: string): Promise<string[]> {
+    if (env.useMockApi) return mockResolve(mockBackupCodes());
+    return (await apiClient.post<{ backup_codes: string[] }>("/auth/2fa/backup-codes", { code })).backup_codes;
+  },
+
+  /** For a new phone. Ends every session; the next sign-in sets the app up again. */
+  async removeTwoFactor(code: string): Promise<void> {
+    if (env.useMockApi) window.localStorage.removeItem(MOCK_TWO_FACTOR_KEY);
+    else await apiClient.post("/auth/2fa/remove", { code });
+  },
+
+  /** The address of the automatic ID and selfie check. Fails with SEND_PHOTOS when it can't be used. */
+  async startKycCheck(): Promise<string> {
+    if (env.useMockApi) {
+      await mockResolve(undefined);
+      updateStoredUser({ kycStatus: "verified", sellerTier: 1 });
+      return "/auth/kyc?verificationSessionId=demo";
+    }
+    return (await apiClient.post<{ url: string }>("/auth/kyc/start", { consent: true })).url;
+  },
+
   /** Seller identity check: uploads the ID photos to the API for admin review. */
   async submitKyc(input: {
     fullName: string;
@@ -309,15 +433,22 @@ export const authService = {
   },
 
   /** Current review state, including the admin's rejection reason when there is one. */
-  async kycStatus(): Promise<{ status: User["kycStatus"]; message: string; rejectionReason?: string; dealLimit?: number }> {
+  async kycStatus(): Promise<KycCheck> {
     if (env.useMockApi) {
       const u = authService.getStoredSession()?.user;
-      return { status: u?.kycStatus ?? "unverified", message: "" };
+      return { status: u?.kycStatus ?? "unverified", message: "", automatic: true };
     }
     const r = await apiClient.get<Record<string, any>>("/auth/kyc/status"); // eslint-disable-line @typescript-eslint/no-explicit-any
     const status = mapKycStatus(r.kyc_status);
     updateStoredUser({ kycStatus: status, sellerTier: Number(r.seller_tier ?? 0) });
-    return { status, message: r.message ?? "", rejectionReason: r.rejection_reason ?? undefined, dealLimit: r.deal_limit };
+    return {
+      status,
+      message: r.message ?? "",
+      rejectionReason: r.rejection_reason ?? undefined,
+      dealLimit: r.deal_limit,
+      automatic: r.automatic === true,
+      check: r.check ? { state: r.check.state, reason: r.check.reason ?? undefined } : undefined,
+    };
   },
 
   /** Re-reads the account from the server (role, KYC, tier...). The server, not this browser, is the source of truth. */

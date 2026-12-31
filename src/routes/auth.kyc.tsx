@@ -6,19 +6,39 @@ import { useAuth } from "@/hooks/useAuth";
 import { authService } from "@/services/auth.service";
 import { toast } from "sonner";
 import { safePath } from "@/lib/safe-path";
+import { AutoCheck } from "@/components/zuno/AutoCheck";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 import { getRole } from "@/lib/zuno-role";
 import { consumeKycIntent, loadKycDraft, saveKycDraft } from "@/lib/zuno-kyc";
 
-type KycSearch = { redirect?: string };
+type KycSearch = { redirect?: string; verificationSessionId?: string };
 
 export const Route = createFileRoute("/auth/kyc")({
   head: () => ({ meta: [{ title: "Verify Your Identity — ZUNO" }] }),
   validateSearch: (search: Record<string, unknown>): KycSearch => ({
     redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    // Didit adds this when it sends someone back. It only means "go and look": it proves nothing.
+    verificationSessionId:
+      typeof search.verificationSessionId === "string" ? search.verificationSessionId : undefined,
   }),
-  component: KycScreen,
+  component: KycPage,
 });
+
+/** The automatic check when it is available, otherwise (or if they prefer) the photo form. */
+function KycPage() {
+  const { redirect, verificationSessionId } = Route.useSearch();
+  const { user, isLoading } = useAuth();
+  const [byHand, setByHand] = useState(false);
+  if (isLoading) return null;
+  if (!user || byHand) return <KycScreen />;
+  return (
+    <AutoCheck
+      redirect={safePath(redirect)}
+      returned={Boolean(verificationSessionId)}
+      onByHand={() => setByHand(true)}
+    />
+  );
+}
 
 const TOTAL_ITEMS = 9; // 6 detail fields + front/back of ID + selfie
 

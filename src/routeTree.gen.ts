@@ -35,6 +35,7 @@ import { Route as AdminDisputesRouteImport } from './routes/admin.disputes'
 import { Route as AdminKycRouteImport } from './routes/admin.kyc'
 import { Route as AdminNotificationsRouteImport } from './routes/admin.notifications'
 import { Route as AdminPayoutsRouteImport } from './routes/admin.payouts'
+import { Route as AdminSecurityRouteImport } from './routes/admin.security'
 import { Route as AdminSellerAccountsRouteImport } from './routes/admin.seller-accounts'
 import { Route as AdminSellersRouteImport } from './routes/admin.sellers'
 import { Route as AdminSupportRouteImport } from './routes/admin.support'
@@ -58,6 +59,7 @@ import { Route as AuthKycRouteImport } from './routes/auth.kyc'
 import { Route as AuthLoginRouteImport } from './routes/auth.login'
 import { Route as AuthRoleRouteImport } from './routes/auth.role'
 import { Route as AuthSignupRouteImport } from './routes/auth.signup'
+import { Route as AuthTwoFactorRouteImport } from './routes/auth.two-factor'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as CheckoutSessionIdRouteImport } from './routes/checkout.$sessionId'
 import { Route as DealTransactionIdRouteImport } from './routes/deal.$transactionId'
@@ -212,6 +214,11 @@ const AdminPayoutsRoute = AdminPayoutsRouteImport.update({
   path: '/admin/payouts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminSecurityRoute = AdminSecurityRouteImport.update({
+  id: '/admin/security',
+  path: '/admin/security',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminSellerAccountsRoute = AdminSellerAccountsRouteImport.update({
   id: '/admin/seller-accounts',
   path: '/admin/seller-accounts',
@@ -325,6 +332,11 @@ const AuthRoleRoute = AuthRoleRouteImport.update({
 const AuthSignupRoute = AuthSignupRouteImport.update({
   id: '/auth/signup',
   path: '/auth/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthTwoFactorRoute = AuthTwoFactorRouteImport.update({
+  id: '/auth/two-factor',
+  path: '/auth/two-factor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthVerifyRoute = AuthVerifyRouteImport.update({
@@ -469,6 +481,7 @@ export interface FileRoutesByFullPath {
   '/admin/kyc': typeof AdminKycRoute
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/admin/security': typeof AdminSecurityRoute
   '/admin/seller-accounts': typeof AdminSellerAccountsRoute
   '/admin/sellers': typeof AdminSellersRoute
   '/admin/support': typeof AdminSupportRoute
@@ -491,6 +504,7 @@ export interface FileRoutesByFullPath {
   '/auth/login': typeof AuthLoginRoute
   '/auth/role': typeof AuthRoleRoute
   '/auth/signup': typeof AuthSignupRoute
+  '/auth/two-factor': typeof AuthTwoFactorRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/checkout/$sessionId': typeof CheckoutSessionIdRoute
   '/deal/$transactionId': typeof DealTransactionIdRoute
@@ -541,6 +555,7 @@ export interface FileRoutesByTo {
   '/admin/kyc': typeof AdminKycRoute
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/admin/security': typeof AdminSecurityRoute
   '/admin/seller-accounts': typeof AdminSellerAccountsRoute
   '/admin/sellers': typeof AdminSellersRoute
   '/admin/support': typeof AdminSupportRoute
@@ -563,6 +578,7 @@ export interface FileRoutesByTo {
   '/auth/login': typeof AuthLoginRoute
   '/auth/role': typeof AuthRoleRoute
   '/auth/signup': typeof AuthSignupRoute
+  '/auth/two-factor': typeof AuthTwoFactorRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/checkout/$sessionId': typeof CheckoutSessionIdRoute
   '/deal/$transactionId': typeof DealTransactionIdRoute
@@ -616,6 +632,7 @@ export interface FileRoutesById {
   '/admin/kyc': typeof AdminKycRoute
   '/admin/notifications': typeof AdminNotificationsRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/admin/security': typeof AdminSecurityRoute
   '/admin/seller-accounts': typeof AdminSellerAccountsRoute
   '/admin/sellers': typeof AdminSellersRoute
   '/admin/support': typeof AdminSupportRoute
@@ -638,6 +655,7 @@ export interface FileRoutesById {
   '/auth/login': typeof AuthLoginRoute
   '/auth/role': typeof AuthRoleRoute
   '/auth/signup': typeof AuthSignupRoute
+  '/auth/two-factor': typeof AuthTwoFactorRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/checkout/$sessionId': typeof CheckoutSessionIdRoute
   '/deal/$transactionId': typeof DealTransactionIdRoute
@@ -692,6 +710,7 @@ export interface FileRouteTypes {
     | '/admin/kyc'
     | '/admin/notifications'
     | '/admin/payouts'
+    | '/admin/security'
     | '/admin/seller-accounts'
     | '/admin/sellers'
     | '/admin/support'
@@ -714,6 +733,7 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/role'
     | '/auth/signup'
+    | '/auth/two-factor'
     | '/auth/verify'
     | '/checkout/$sessionId'
     | '/deal/$transactionId'
@@ -764,6 +784,7 @@ export interface FileRouteTypes {
     | '/admin/kyc'
     | '/admin/notifications'
     | '/admin/payouts'
+    | '/admin/security'
     | '/admin/seller-accounts'
     | '/admin/sellers'
     | '/admin/support'
@@ -786,6 +807,7 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/role'
     | '/auth/signup'
+    | '/auth/two-factor'
     | '/auth/verify'
     | '/checkout/$sessionId'
     | '/deal/$transactionId'
@@ -838,6 +860,7 @@ export interface FileRouteTypes {
     | '/admin/kyc'
     | '/admin/notifications'
     | '/admin/payouts'
+    | '/admin/security'
     | '/admin/seller-accounts'
     | '/admin/sellers'
     | '/admin/support'
@@ -860,6 +883,7 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/role'
     | '/auth/signup'
+    | '/auth/two-factor'
     | '/auth/verify'
     | '/checkout/$sessionId'
     | '/deal/$transactionId'
@@ -913,6 +937,7 @@ export interface RootRouteChildren {
   AdminKycRoute: typeof AdminKycRoute
   AdminNotificationsRoute: typeof AdminNotificationsRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
+  AdminSecurityRoute: typeof AdminSecurityRoute
   AdminSellerAccountsRoute: typeof AdminSellerAccountsRoute
   AdminSellersRoute: typeof AdminSellersRoute
   AdminSupportRoute: typeof AdminSupportRoute
@@ -922,6 +947,7 @@ export interface RootRouteChildren {
   AuthLoginRoute: typeof AuthLoginRoute
   AuthRoleRoute: typeof AuthRoleRoute
   AuthSignupRoute: typeof AuthSignupRoute
+  AuthTwoFactorRoute: typeof AuthTwoFactorRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
   CheckoutSessionIdRoute: typeof CheckoutSessionIdRoute
   DealTransactionIdRoute: typeof DealTransactionIdRoute
@@ -1113,6 +1139,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPayoutsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/security': {
+      id: '/admin/security'
+      path: '/admin/security'
+      fullPath: '/admin/security'
+      preLoaderRoute: typeof AdminSecurityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/seller-accounts': {
       id: '/admin/seller-accounts'
       path: '/admin/seller-accounts'
@@ -1272,6 +1305,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/signup'
       fullPath: '/auth/signup'
       preLoaderRoute: typeof AuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/two-factor': {
+      id: '/auth/two-factor'
+      path: '/auth/two-factor'
+      fullPath: '/auth/two-factor'
+      preLoaderRoute: typeof AuthTwoFactorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/verify': {
@@ -1547,6 +1587,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminKycRoute: AdminKycRoute,
   AdminNotificationsRoute: AdminNotificationsRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
+  AdminSecurityRoute: AdminSecurityRoute,
   AdminSellerAccountsRoute: AdminSellerAccountsRoute,
   AdminSellersRoute: AdminSellersRoute,
   AdminSupportRoute: AdminSupportRoute,
@@ -1556,6 +1597,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthLoginRoute: AuthLoginRoute,
   AuthRoleRoute: AuthRoleRoute,
   AuthSignupRoute: AuthSignupRoute,
+  AuthTwoFactorRoute: AuthTwoFactorRoute,
   AuthVerifyRoute: AuthVerifyRoute,
   CheckoutSessionIdRoute: CheckoutSessionIdRoute,
   DealTransactionIdRoute: DealTransactionIdRoute,

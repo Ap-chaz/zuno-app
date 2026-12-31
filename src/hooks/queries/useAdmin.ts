@@ -3,6 +3,9 @@ import { adminService } from "@/services/admin.service";
 
 const k = (name: string, ...rest: unknown[]) => ["admin", name, ...rest] as const;
 
+/** Didit's photo addresses stop working after a while, so they are not kept between visits. */
+export const useKycPhotos = (id: string, on: boolean) =>
+  useQuery({ queryKey: [...k("kyc"), "photos", id], queryFn: () => adminService.kycPhotos(id), enabled: on, staleTime: 5 * 60_000, gcTime: 5 * 60_000 });
 export const useAdminKyc = () => useQuery({ queryKey: k("kyc"), queryFn: () => adminService.kycQueue() });
 export const useAdminUsers = (role?: "buyer" | "seller", q?: string) =>
   useQuery({ queryKey: k("users", role, q), queryFn: () => adminService.users(role, q) });

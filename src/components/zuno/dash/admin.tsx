@@ -9,6 +9,7 @@ import {
   LogOut,
   Megaphone,
   Receipt,
+  ShieldCheck,
   Store,
   TriangleAlert,
   Users,
@@ -44,6 +45,7 @@ export const adminNav: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/admin/support", label: "Support", icon: LifeBuoy },
   { to: "/admin/notifications", label: "Announcements", icon: Megaphone },
   { to: "/admin/analytics", label: "Analytics", icon: ChartNoAxesColumn },
+  { to: "/admin/security", label: "Sign-in security", icon: ShieldCheck },
 ];
 
 /** Each deal status in plain words, with the matching icon from `statusIcon`. */

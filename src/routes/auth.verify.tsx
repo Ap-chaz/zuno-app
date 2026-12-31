@@ -73,6 +73,10 @@ function Verify() {
     } catch (err) {
       checking.current = false;
       setIsVerifying(false);
+      if (authService.needsTwoFactor(err)) {
+        navigate({ to: "/auth/two-factor" });
+        return;
+      }
       setCode("");
       setError(err instanceof Error ? err.message : "That code didn't work. Try again.");
       return;

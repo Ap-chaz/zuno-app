@@ -12,7 +12,7 @@ type To = LinkProps["to"];
 
 export function Page({ children }: { children: ReactNode }) {
   return (
-    <div className="zuno-site zuno-b relative z-10 bg-background pb-24 pt-20 text-foreground lg:pb-32 lg:pt-24">
+    <div className="zuno-site zuno-b zuno-inner relative z-10 bg-background pb-24 pt-20 text-foreground lg:pb-32 lg:pt-24">
       {children}
     </div>
   );

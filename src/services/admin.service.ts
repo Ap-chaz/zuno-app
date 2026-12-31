@@ -10,7 +10,11 @@ export interface AdminKycItem {
   idFrontUrl?: string; idBackUrl?: string; selfieUrl?: string;
   businessName?: string; businessType?: string; kraPin?: string;
   status: string; submittedAt: string; phone: string; email?: string;
+  /** Checked by Didit: the photos are fetched when shown, and `problems` says what was wrong. */
+  automatic: boolean; problems: string[];
 }
+
+export type KycPhotos = Pick<AdminKycItem, "idFrontUrl" | "idBackUrl" | "selfieUrl">;
 
 export interface AdminUser {
   id: string; name: string; phone: string; email?: string; businessName?: string;
@@ -51,7 +55,13 @@ export const adminService = {
       selfieUrl: k.selfie_url ?? undefined, businessName: k.business_name ?? undefined,
       businessType: k.business_type ?? undefined, kraPin: k.kra_pin ?? undefined,
       status: k.status, submittedAt: toIso(k.submitted_at), phone: k.phone_number, email: k.email ?? undefined,
+      automatic: k.automatic === true, problems: Array.isArray(k.check_notes) ? k.check_notes : [],
     }));
+  },
+
+  async kycPhotos(id: string): Promise<KycPhotos> {
+    const r = await apiClient.get<Raw>(`/admin/kyc/${id}/photos`);
+    return { idFrontUrl: r.id_front_url ?? undefined, idBackUrl: r.id_back_url ?? undefined, selfieUrl: r.selfie_url ?? undefined };
   },
 
   async reviewKyc(id: string, decision: "APPROVED" | "REJECTED", notes: string, rejectionReason?: string) {

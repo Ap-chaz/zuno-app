@@ -478,8 +478,10 @@ html:has([data-app-shell]) {
 @media (min-width: 64rem) { .b-wrap { padding-inline: 3.25rem; } }
 .b-h2 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem); line-height: 1.1; letter-spacing: -0.035em; word-spacing: 0.05em; }
 .b-h3 { font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2.125rem); line-height: 1.18; letter-spacing: -0.03em; word-spacing: 0.05em; }
-/* Inner public pages */
-.p-title { font-size: clamp(2.5rem, 1.7rem + 3.1vw, 4.5rem); line-height: 1.05; letter-spacing: -0.04em; word-spacing: 0.05em; }
+/* Inner public pages: quieter headings than the homepage */
+.p-title { font-size: clamp(1.875rem, 1.5rem + 1.6vw, 3rem); line-height: 1.1; letter-spacing: -0.035em; word-spacing: 0.05em; }
+.zuno-inner .b-h2 { font-size: clamp(1.5rem, 1.25rem + 1.1vw, 2.125rem); line-height: 1.18; letter-spacing: -0.03em; }
+.zuno-inner .b-h3 { font-size: clamp(1.1875rem, 1.1rem + 0.4vw, 1.4375rem); line-height: 1.28; letter-spacing: -0.02em; }
 .p-faq > summary::-webkit-details-marker { display: none; }
 .p-faq-mark { transition: transform 250ms var(--ease-emphasis); }
 .p-faq[open] .p-faq-mark { transform: rotate(45deg); }

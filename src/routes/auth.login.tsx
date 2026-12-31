@@ -63,6 +63,10 @@ function Login() {
       await login({ identifier: values.identifier, password: values.password });
       routeAfterLogin();
     } catch (err) {
+      if (authService.needsTwoFactor(err)) {
+        navigate({ to: "/auth/two-factor" });
+        return;
+      }
       if (err instanceof ApiError && err.code === "PHONE_NOT_VERIFIED") {
         // The API just sent a fresh code to the account.
         authService.setPendingPhone(
@@ -132,7 +136,7 @@ function Login() {
           error={errors.identifier?.message}
           {...register("identifier")}
         />
-        <div className="h-5" />
+        <div className="h-4" />
         <TextField
           label="Password"
           type={showPassword ? "text" : "password"}
@@ -152,7 +156,7 @@ function Login() {
         />
         <Link
           to="/auth/forgot"
-          className="mb-8 mt-3 self-end py-1 text-[15px] font-medium text-foreground underline underline-offset-4 hover:opacity-70"
+          className="mb-6 mt-2 self-end py-1 text-[14px] font-medium text-foreground underline underline-offset-4 hover:opacity-70"
         >
           Forgot password?
         </Link>
@@ -167,7 +171,7 @@ function Login() {
           type="button"
           onClick={handleBiometrics}
           disabled={isVerifyingBiometric}
-          className="flex h-14 items-center justify-center gap-2 rounded-full border border-border text-[16px] font-medium transition-colors hover:bg-surface-2 disabled:opacity-60"
+          className="flex h-12 items-center justify-center gap-2 rounded-full border border-border text-[15px] font-medium transition-colors hover:bg-surface-2 disabled:opacity-60"
         >
           {isVerifyingBiometric ? (
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -177,7 +181,7 @@ function Login() {
           Use fingerprint or face
         </button>
 
-        <p className="mt-8 text-center text-muted-foreground">
+        <p className="mt-7 text-center text-[14px] text-muted-foreground">
           New to ZUNO?{" "}
           <Link
             to="/auth/signup"
