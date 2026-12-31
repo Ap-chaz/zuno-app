@@ -566,15 +566,15 @@ function receiptData(tx: Transaction, buyerName?: string): ReceiptData {
     dateLabel: date,
     greetingName: buyerName,
     rows: [
-      { label: "Date", value: date },
-      { label: "Seller", value: tx.seller },
       { label: "Item", value: tx.item },
-      { label: "Category", value: tx.category },
-      { label: "Payment method", value: "M-PESA" },
-      { label: "Escrow fee", value: formatCurrency(tx.buyerFeeShare ?? 0) },
+      { label: "Seller", value: tx.seller },
+      { label: "Item price", value: formatCurrency(tx.amount) },
+      { label: "Your half of the fee", value: formatCurrency(tx.buyerFeeShare ?? 0) },
+      { label: "Paid with", value: "M-Pesa" },
+      ...(tx.mpesaReference ? [{ label: "M-Pesa receipt", value: tx.mpesaReference }] : []),
     ],
     totalLabel: "Total paid",
     totalValue: formatCurrency(tx.buyerPays ?? tx.amount),
-    note: "This is a receipt of payment into ZUNO escrow, not proof of delivery. Funds are released to the seller only after delivery is confirmed.",
+    note: "This shows your payment into the ZUNO vault. It is not proof of delivery. The seller is paid after delivery is confirmed.",
   };
 }

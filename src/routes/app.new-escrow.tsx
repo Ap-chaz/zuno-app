@@ -1,3 +1,4 @@
+import { calculateFlatFee } from "@/lib/fees";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -83,7 +84,7 @@ export function NewEscrow({
     setForm((f) => ({ ...f, [k]: v }));
 
   const amountNum = Number(form.amount.replace(/[^\d]/g, "")) || 0;
-  const fee = Math.round(amountNum * 0.015);
+  const fee = calculateFlatFee(amountNum).buyerFeeShare;
   const total = amountNum + fee;
   const dealId = useMemo(() => "ZUNO" + Math.random().toString(36).slice(2, 12).toUpperCase(), []);
 
@@ -268,7 +269,7 @@ function Step2({
         <ContractRow label="Product" value={form.product} />
         {form.description && <ContractRow label="Description" value={form.description} />}
         <ContractRow label="Escrow Amount" value={currency(amountNum)} strong />
-        <ContractRow label="Platform Fee (1.5%)" value={currency(fee)} />
+        <ContractRow label="Your half of the fee" value={currency(fee)} />
         <ContractRow label="Delivery Deadline" value={`Within ${form.timeline}`} />
         <ContractRow label="Refund" value="100% refund if undelivered or rejected." />
         <ContractRow label="Disputes" value="Reviewed by ZUNO within 48 hours." />

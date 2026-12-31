@@ -1,6 +1,10 @@
+import { kes } from "@/components/site/page/kes";
+import { calculateFlatFee, FEE_PERCENT } from "@/lib/fees";
 import { useId, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import texture from "@/assets/for-sellers-slide-2.jpg";
+
+const DEAL = calculateFlatFee(12000);
 
 const VIEWS = [
   {
@@ -9,7 +13,7 @@ const VIEWS = [
   },
   {
     title: "Fees",
-    body: "The 2.5% fee is shown before anyone pays, and split equally between you.",
+    body: `The ${FEE_PERCENT}% fee is shown before anyone pays, and split equally between you.`,
   },
   {
     title: "Disputes",
@@ -55,10 +59,10 @@ const PANELS: ReactNode[] = [
   </ul>,
   <div key="fees">
     <Row label="Agreed price" value="KES 12,000" />
-    <Row label="Buyer's half of the fee" value="KES 150" />
-    <Row label="Seller's half of the fee" value="KES 150" />
-    <Row label="Buyer pays" value="KES 12,150" strong />
-    <Row label="Seller receives" value="KES 11,850" strong />
+    <Row label="Buyer's half of the fee" value={kes(DEAL.buyerFeeShare)} />
+    <Row label="Seller's half of the fee" value={kes(DEAL.sellerFeeShare)} />
+    <Row label="Buyer pays" value={kes(DEAL.buyerDeposit)} strong />
+    <Row label="Seller receives" value={kes(DEAL.sellerPayout)} strong />
   </div>,
   <ul key="dispute">
     <Step done title="Buyer reported a problem" time="16:20" />

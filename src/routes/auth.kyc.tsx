@@ -5,6 +5,8 @@ import { AuthShell, inputBox, SubmitButton } from "@/components/site/page/AuthSh
 import { useAuth } from "@/hooks/useAuth";
 import { authService } from "@/services/auth.service";
 import { toast } from "sonner";
+import { safePath } from "@/lib/safe-path";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { getRole } from "@/lib/zuno-role";
 import { consumeKycIntent, loadKycDraft, saveKycDraft } from "@/lib/zuno-kyc";
 
@@ -98,7 +100,7 @@ function KycScreen() {
   ].filter(Boolean).length;
 
   const handleContinue = async () => {
-    if (!validate() || !front?.file || !selfie?.file) return;
+    if (submitting || !validate() || !front?.file || !selfie?.file) return;
     setSubmitting(true);
     try {
       await authService.submitKyc({
@@ -110,10 +112,9 @@ function KycScreen() {
         selfie: selfie.file,
       });
       await refresh();
-      toast.success("Documents submitted. We'll review them and send you an SMS.");
-      const target =
-        redirect || consumeKycIntent() || (getRole() === "seller" ? "/seller" : "/app");
-      navigate({ to: target.startsWith("/") ? target : "/seller" } as never);
+      toast.success("Documents submitted. You'll see the answer in your ZUNO notifications.");
+      const target = safePath(redirect) || safePath(consumeKycIntent());
+      navigate({ to: target || (getRole() === "seller" ? "/seller" : "/app") } as never);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Couldn't submit your documents. Try again.",
@@ -124,13 +125,12 @@ function KycScreen() {
   };
 
   const backPath =
-    redirect && redirect.startsWith("/")
-      ? redirect
-      : user?.role === "seller" || getRole() === "seller"
-        ? "/seller/verification"
-        : user
-          ? "/app/verification"
-          : "/";
+    safePath(redirect) ??
+    (user?.role === "seller" || getRole() === "seller"
+      ? "/seller/verification"
+      : user
+        ? "/app/verification"
+        : "/");
 
   return (
     <AuthShell
@@ -322,13 +322,17 @@ function DocUpload({
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = (f: File | undefined) => {
+  const handleFile = async (f: File | undefined) => {
     if (!f) return;
-    if (f.size > 10 * 1024 * 1024 || !f.type.startsWith("image/")) {
-      toast.error("Choose a JPG or PNG photo under 10MB.");
+    if (f.size > 25 * 1024 * 1024 || !f.type.startsWith("image/")) {
+      toast.error("Choose a JPG or PNG photo under 25MB.");
       return;
     }
-    setState({ name: f.name, progress: 100, done: true, file: f });
+    try {
+      setState({ name: f.name, progress: 100, done: true, file: await shrinkPhoto(f) });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Choose another photo.");
+    }
   };
 
   return (
@@ -384,7 +388,7 @@ function DocUpload({
         />
         {!state && (
           <p className="mt-2 flex items-center gap-1.5 text-[14px] text-muted-foreground">
-            <Upload className="h-3 w-3" /> JPG or PNG, up to 10MB
+            <Upload className="h-3 w-3" /> JPG or PNG photo
           </p>
         )}
       </div>

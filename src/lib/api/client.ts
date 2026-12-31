@@ -68,7 +68,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       }
       // An expired/invalid session on an authenticated call: tell the app to sign out.
       // Login/register/OTP calls legitimately return 401/403 for bad input, so skip those.
-      if (res.status === 401 && !path.startsWith("/auth/")) {
+      if (res.status === 401 && (!path.startsWith("/auth/") || /^\/auth\/(profile|kyc)/.test(path))) {
         if (typeof window !== "undefined") window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
       }
       throw new ApiError(message, res.status, code, extra);
@@ -149,6 +149,8 @@ export const apiClient = {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+        if (res.status === 413) throw new ApiError("The photos are too big. Choose smaller ones.", 413);
         const message =
           body?.message ?? (typeof body?.error === "string" ? body.error : body?.error?.message) ?? res.statusText;
         throw new ApiError(message || "Upload failed", res.status, body?.code);

@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
+import { FEE_PERCENT, HALF_FEE_PERCENT, MIN_FEE_KES } from "@/lib/fees";
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { Faq, Page } from "@/components/site/page/parts";
@@ -19,7 +21,7 @@ const TOPICS = [
       },
       {
         q: "What are the fees?",
-        a: "2.5% of the agreed price, split equally: 1.25% from the buyer and 1.25% from the seller. If the deal is refunded, there is no fee.",
+        a: `${FEE_PERCENT}% of the agreed price, split equally: ${HALF_FEE_PERCENT}% from the buyer and ${HALF_FEE_PERCENT}% from the seller. The smallest fee is KES ${MIN_FEE_KES}. If the deal is refunded, there is no fee.`,
       },
       {
         q: "Is my money safe?",
@@ -65,7 +67,7 @@ const TOPICS = [
 
 const CONTACT = [
   { t: "WhatsApp", d: "+254 714 637 437", href: "https://wa.me/254714637437" },
-  { t: "Email", d: "escrowzuno@gmail.com", href: "mailto:escrowzuno@gmail.com" },
+  { t: "Email", d: SUPPORT_EMAIL, href: SUPPORT_MAILTO },
 ];
 
 export function HelpCentre() {

@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "@/components/site/page/LegalPage";
 
@@ -60,7 +61,8 @@ export const Route = createFileRoute("/refund-policy")({
       <h2>7. How to request a refund</h2>
       <p>
         If a delivery hasn't happened or something's wrong with an order, open a dispute from the
-        transaction in your Activity tab, or contact Help &amp; Support in your account settings.
+        transaction in your Activity tab, or email{" "}
+        <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>.
       </p>
     </LegalPage>
   ),

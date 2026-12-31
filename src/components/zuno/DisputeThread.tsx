@@ -1,3 +1,4 @@
+import { MIN_PAYOUT_KES } from "@/lib/fees";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Paperclip, Send } from "lucide-react";
@@ -52,8 +53,16 @@ export function DisputeThread({ id, backTo }: { id: string; backTo: string }) {
 
   const sendOffer = () => {
     const amt = Math.round(Number(offer));
-    if (!amt || amt < 1 || (maxRefund && amt > maxRefund))
-      return toast.error(`Enter a refund between Ksh 1 and ${fmt(maxRefund)}.`);
+    // M-Pesa can't send less than Ksh 10, so neither side can be left with less than that.
+    const left = maxRefund - amt;
+    if (
+      !amt ||
+      amt < MIN_PAYOUT_KES ||
+      (maxRefund && (left < 0 || (left > 0 && left < MIN_PAYOUT_KES)))
+    )
+      return toast.error(
+        `Enter a refund from ${fmt(MIN_PAYOUT_KES)} to ${fmt(maxRefund - MIN_PAYOUT_KES)}, or ${fmt(maxRefund)} for everything.`,
+      );
     act.mutate(async () => {
       await disputesService.makeOffer(id, amt, `I offer to refund ${fmt(amt)} to settle this.`);
       setOffer("");

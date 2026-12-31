@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "@/components/site/page/LegalPage";
 
@@ -36,6 +37,9 @@ export const Route = createFileRoute("/dispute-policy")({
       <p>
         Rulings are binding on release of the escrow funds. Either party may seek further legal
         recourse independently.
+      </p>
+      <p>
+        Questions about a dispute? Email <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>.
       </p>
     </LegalPage>
   ),

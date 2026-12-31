@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
+import { FEE_PERCENT, MIN_DEAL_KES, MIN_FEE_KES } from "@/lib/fees";
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "@/components/site/page/LegalPage";
 
@@ -37,7 +39,9 @@ export const Route = createFileRoute("/terms")({
       </p>
       <h2>4. Fees</h2>
       <p>
-        ZUNO charges a percentage-based fee on completed transactions, shown to both parties before
+        ZUNO charges a fee of {FEE_PERCENT}% of the agreed price on completed transactions, with a
+        minimum of KES {MIN_FEE_KES}, shared equally by the buyer and the seller. The smallest deal
+        is KES {MIN_DEAL_KES}. The exact fee is shown to both parties before
         a deal is confirmed. Fees are non-refundable once a transaction is released, except where a
         dispute is resolved in the buyer's favor.
       </p>
@@ -68,8 +72,7 @@ export const Route = createFileRoute("/terms")({
       </p>
       <h2>9. Contact</h2>
       <p>
-        Questions about these Terms can be sent through the Help & Support section in your account
-        settings.
+        Send any questions about these Terms to <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>.
       </p>
     </LegalPage>
   ),

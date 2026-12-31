@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "@/components/site/page/LegalPage";
 
@@ -62,7 +63,8 @@ export const Route = createFileRoute("/returns-policy")({
       <h2>7. How to start a return</h2>
       <p>
         Contact the seller directly first where possible. If you can't reach an agreement, open a
-        dispute from the transaction in your Activity tab, or reach out through Help &amp; Support.
+        dispute from the transaction in your Activity tab, or email{" "}
+        <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>.
       </p>
     </LegalPage>
   ),

@@ -1,3 +1,4 @@
+import { MIN_PAYOUT_KES } from "@/lib/fees";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -242,14 +243,14 @@ function Decide({ dispute, pool, paid }: { dispute: Dispute; pool: number; paid:
   });
 
   const buyer = Number(buyerShare.replace(/[,\s]/g, ""));
-  const goodSplit = Number.isInteger(buyer) && buyer >= 1 && buyer < pool;
+  const goodSplit = Number.isInteger(buyer) && buyer >= MIN_PAYOUT_KES && pool - buyer >= MIN_PAYOUT_KES;
 
   const decide = () => {
     if (note.trim().length < MIN_NOTE)
       return toast.error(`Explain your decision in at least ${MIN_NOTE} characters.`);
     if (choice === "Split" && !goodSplit)
       return toast.error(
-        `Enter a whole amount for the buyer, from 1 to ${(pool - 1).toLocaleString()}.`,
+        `Enter a whole amount for the buyer, from ${MIN_PAYOUT_KES} to ${(pool - MIN_PAYOUT_KES).toLocaleString()}.`,
       );
     const plan = {
       "Refund buyer": {

@@ -1,3 +1,4 @@
+import { calculateFlatFee, FEE_PERCENT } from "@/lib/fees";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { Reveal } from "@/components/site/Reveal";
@@ -20,7 +21,10 @@ const CHAT = [
 const UPDATES = [
   ["KES 3,500 is in the vault", "Safe to ship"],
   ["Parcel delivered", "Waiting for the buyer"],
-  ["You've been paid", "KES 3,456 is yours"],
+  [
+    "You've been paid",
+    `KES ${calculateFlatFee(3500).sellerPayout.toLocaleString("en-KE")} is yours`,
+  ],
 ];
 
 const FACTS = [
@@ -105,7 +109,7 @@ export function HomeC() {
       <section className="mt-24 bg-[var(--room-navy)] text-white lg:mt-32">
         <div className="c-wrap grid items-center gap-12 py-20 lg:grid-cols-2 lg:py-32">
           <Reveal>
-            <h2 className="c-h1 max-w-[9ch]">2.5%, split in half</h2>
+            <h2 className="c-h1 max-w-[9ch]">{FEE_PERCENT}%, split in half</h2>
             <p className="mt-6 max-w-[38ch] text-[18px] leading-relaxed text-white/80">
               One fee per deal, shared equally by buyer and seller. Slide to see what each side
               pays.

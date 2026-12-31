@@ -180,11 +180,13 @@ function Deliveries() {
                       <Truck className="h-4 w-4" aria-hidden /> Mark shipped
                     </button>
                   )}
-                  {tab === "Finished" && (
-                    <button type="button" onClick={() => setReceiptOrder(o)} className={onSand}>
-                      <ReceiptIcon className="h-4 w-4" aria-hidden /> Receipt
-                    </button>
-                  )}
+                  {/* Only when the seller earned something: a refunded deal has no payout to show. */}
+                  {(o.status === "Completed" || o.status === "Resolved") &&
+                    payoutOf(o, disputes) > 0 && (
+                      <button type="button" onClick={() => setReceiptOrder(o)} className={onSand}>
+                        <ReceiptIcon className="h-4 w-4" aria-hidden /> Receipt
+                      </button>
+                    )}
                   <button type="button" onClick={() => setDetailsOrder(o)} className={onSand}>
                     Details
                   </button>
@@ -328,14 +330,15 @@ function buildReceiptData(order: Transaction, disputes: Dispute[]): ReceiptData 
     kind: "payout",
     dateLabel: date,
     rows: [
-      { label: "Date", value: date },
-      { label: "Buyer", value: order.buyerName ?? "Unknown buyer" },
       { label: "Item", value: order.item },
+      { label: "Buyer", value: order.buyerName ?? "Unknown buyer" },
       { label: "Item price", value: currency(order.amount) },
-      { label: "ZUNO fee (your share)", value: `-${currency(sellerFee)}` },
-      ...(order.mpesaReference ? [{ label: "M-Pesa receipt", value: order.mpesaReference }] : []),
+      { label: "Your half of the fee", value: `-${currency(sellerFee)}` },
+      ...(order.mpesaReference
+        ? [{ label: "Buyer's M-Pesa receipt", value: order.mpesaReference }]
+        : []),
     ],
-    totalLabel: "Paid out to you",
+    totalLabel: "Your payout",
     totalValue: currency(payout),
   };
 }

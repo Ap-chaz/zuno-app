@@ -1,3 +1,4 @@
+import { MIN_DEAL_KES } from "@/lib/fees";
 import { apiClient } from "@/lib/api/client";
 import { mockResolve, mockReject } from "@/lib/api/mock-adapter";
 import { env } from "@/config/env";
@@ -20,6 +21,8 @@ export interface Contract {
   pickupLocation?: string;
   deliveryLocation?: string;
   sellerConfirmation?: string;
+  /** The deal the buyer pays. Missing when making it failed right after the seller agreed. */
+  transactionId?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -57,6 +60,7 @@ function mapContract(c: Record<string, any>): Contract { // eslint-disable-line 
     pickupLocation: c.pickup_location || undefined,
     deliveryLocation: c.delivery_location || undefined,
     sellerConfirmation: c.seller_confirmation || undefined,
+    transactionId: c.transaction_id || undefined,
     createdAt: toIso(c.created_at),
     expiresAt: toIso(c.expires_at),
   };
@@ -72,7 +76,7 @@ export const contractsService = {
   },
 
   async create(input: CreateContractInput): Promise<{ id: string; expiresAt: string }> {
-    if (input.amount < 10) return mockReject("The minimum deal is Ksh 10.", 400, "VALIDATION_ERROR");
+    if (input.amount < MIN_DEAL_KES) return mockReject(`The minimum deal is Ksh ${MIN_DEAL_KES}.`, 400, "VALIDATION_ERROR");
     if (input.buyerExpectations.trim().length < 20) {
       return mockReject("Describe what you expect in at least 20 characters.", 400, "VALIDATION_ERROR");
     }

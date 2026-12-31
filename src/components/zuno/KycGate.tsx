@@ -72,7 +72,7 @@ export function KycGate({
               reviewing your submission — this usually takes under 24 hours.
               <br />
               <br />
-              We will notify you via SMS as soon as your account is approved. Transactions will be
+              You will get a ZUNO notification as soon as your account is approved. Transactions will be
               unlocked immediately after approval.
             </AlertDialogDescription>
           </AlertDialogHeader>

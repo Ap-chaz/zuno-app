@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
+import { SUPPORT_EMAIL } from "@/lib/support";
 import zunoLogo from "@/assets/zuno-logo-new.png";
 
 /**
@@ -26,18 +27,16 @@ export interface ReceiptData {
   note?: string;
 }
 
-const GOLD_1 = "#ecbb63";
-const GOLD_2 = "#cf8a3c";
 const INK = "#141a29";
 const MUTED = "#6b7280";
-const LIGHT_MUTED = "#9aa1af";
-const BORDER = "#e8e9ec";
-const ACCENT = "#5b3fc4";
-const BANNER_INK = "#241a08";
+const BORDER = "#e3e4e8";
+const GOLD = "#f0a01e";
 
-const SCALE = 2;
-const CARD_W = 360 * SCALE;
-const PAD = 26 * SCALE;
+const SCALE = 3;
+const CARD_W = 400 * SCALE;
+const PAD = 32 * SCALE;
+const INNER = CARD_W - PAD * 2;
+const BOX_PAD = 18 * SCALE;
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -86,182 +85,124 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 
 const FONT = "'Plus Jakarta Sans', 'Segoe UI', -apple-system, sans-serif";
 
-function measure(ctx: CanvasRenderingContext2D, data: ReceiptData) {
-  ctx.font = `500 ${10.5 * SCALE}px ${FONT}`;
-  const noteLines = data.note ? wrapText(ctx, data.note, CARD_W - PAD * 2) : [];
+const font = (weight: number, size: number) => `${weight} ${size * SCALE}px ${FONT}`;
 
-  const logoH = 100 * SCALE;
-  const greetingH = data.greetingName ? 70 * SCALE : 8 * SCALE;
-  const summaryH = data.rows.length * (30 * SCALE) + 14 * SCALE; // right column drives height
-  const noteH = noteLines.length ? noteLines.length * (16 * SCALE) + 14 * SCALE : 0;
-  const footerH = 100 * SCALE;
+/** Draws the receipt and returns its height, so it can be measured first and then drawn. */
+function draw(ctx: CanvasRenderingContext2D, data: ReceiptData, logo: HTMLImageElement | null) {
+  const text = (value: string, x: number, y: number, style: string, color = INK, right = false) => {
+    ctx.font = style;
+    ctx.fillStyle = color;
+    ctx.fillText(value, right ? x - ctx.measureText(value).width : x, y);
+  };
+  const line = (x1: number, x2: number, y: number) => {
+    ctx.strokeStyle = BORDER;
+    ctx.lineWidth = SCALE;
+    ctx.beginPath();
+    ctx.moveTo(x1, y);
+    ctx.lineTo(x2, y);
+    ctx.stroke();
+  };
+  const right = CARD_W - PAD;
 
-  const height =
-    48 * SCALE + // top padding
-    logoH +
-    36 * SCALE + // gap
-    greetingH +
-    summaryH +
-    noteH +
-    36 * SCALE + // gap before footer
-    footerH;
+  // Logo on the left, what this is on the right.
+  let y = 32 * SCALE;
+  if (logo) {
+    // The file has empty space around the mark; cut it off so it lines up with the text.
+    ctx.drawImage(logo, 44, 42, 104, 96, PAD, y, 52 * SCALE, 48 * SCALE);
+  } else {
+    text("ZUNO", PAD, y + 32 * SCALE, font(800, 24));
+  }
+  text(
+    data.kind === "payment" ? "Payment receipt" : "Payout receipt",
+    right,
+    y + 20 * SCALE,
+    font(600, 13),
+    INK,
+    true,
+  );
+  text(data.dateLabel, right, y + 38 * SCALE, font(500, 11), MUTED, true);
+  y += 92 * SCALE;
 
-  return { height: Math.ceil(height), noteLines };
+  // The amount.
+  text(data.totalLabel, PAD, y, font(500, 12), MUTED);
+  y += 36 * SCALE;
+  text(data.totalValue, PAD, y, font(700, 32));
+  y += 24 * SCALE;
+  const done = data.kind === "payment" ? "Payment received" : "Deal finished";
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.arc(PAD + 7 * SCALE, y - 4 * SCALE, 7 * SCALE, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.6 * SCALE;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(PAD + 4 * SCALE, y - 4 * SCALE);
+  ctx.lineTo(PAD + 6.2 * SCALE, y - 1.8 * SCALE);
+  ctx.lineTo(PAD + 10 * SCALE, y - 6.4 * SCALE);
+  ctx.stroke();
+  text(done, PAD + 21 * SCALE, y, font(600, 12));
+  y += 26 * SCALE;
+
+  // The details, one neat row each inside an outlined panel.
+  const top = y;
+  const rows = [
+    ...(data.greetingName ? [{ label: "Paid by", value: data.greetingName }] : []),
+    ...data.rows,
+    { label: "Deal number", value: data.id },
+  ];
+  y += 8 * SCALE;
+  rows.forEach((row, i) => {
+    ctx.font = font(500, 12);
+    const labelW = ctx.measureText(row.label).width;
+    ctx.font = font(600, 12);
+    const lines = wrapText(ctx, row.value, INNER - BOX_PAD * 2 - labelW - 16 * SCALE);
+    if (i > 0) line(PAD + BOX_PAD, right - BOX_PAD, y);
+    y += 22 * SCALE;
+    text(row.label, PAD + BOX_PAD, y, font(500, 12), MUTED);
+    lines.forEach((l, n) => {
+      if (n > 0) y += 17 * SCALE;
+      text(l, right - BOX_PAD, y, font(600, 12), INK, true);
+    });
+    y += 14 * SCALE;
+  });
+  y += 8 * SCALE;
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = SCALE;
+  ctx.beginPath();
+  ctx.roundRect(PAD, top, INNER, y - top, 16 * SCALE);
+  ctx.stroke();
+
+  if (data.note) {
+    y += 26 * SCALE;
+    ctx.font = font(500, 11);
+    for (const l of wrapText(ctx, data.note, INNER)) {
+      text(l, PAD, y, font(500, 11), MUTED);
+      y += 17 * SCALE;
+    }
+    y -= 17 * SCALE;
+  }
+
+  y += 26 * SCALE;
+  line(PAD, right, y);
+  y += 24 * SCALE;
+  text(SUPPORT_EMAIL, PAD, y, font(500, 11), MUTED);
+  text("escrowzuno.co.ke", right, y, font(500, 11), MUTED, true);
+  return Math.ceil(y + 28 * SCALE);
 }
 
 async function renderCanvas(data: ReceiptData): Promise<HTMLCanvasElement> {
   const logo = await loadImage(zunoLogo);
+  await Promise.all([500, 600, 700].map((w) => document.fonts.load(font(w, 12)))).catch(() => {});
 
-  // Scratch context purely for measuring text before we know the final height.
-  const measureCanvas = document.createElement("canvas");
-  const measureCtx = measureCanvas.getContext("2d")!;
-  const { height, noteLines } = measure(measureCtx, data);
-
+  const height = draw(document.createElement("canvas").getContext("2d")!, data, logo);
   const canvas = document.createElement("canvas");
   canvas.width = CARD_W;
   canvas.height = height;
   const ctx = canvas.getContext("2d")!;
-
-  // Flat, sharp-cornered receipt — no outer rounding.
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, CARD_W, height);
-
-  let y = 48 * SCALE;
-
-  // --- Big centered logo, the receipt's one hero mark ---
-  const logoH = 64 * SCALE;
-  if (logo) {
-    const logoW = (logo.width / logo.height) * logoH;
-    ctx.drawImage(logo, CARD_W / 2 - logoW / 2, y, logoW, logoH);
-  } else {
-    ctx.fillStyle = INK;
-    ctx.font = `800 ${36 * SCALE}px ${FONT}`;
-    const label = "ZUNO";
-    ctx.fillText(label, CARD_W / 2 - ctx.measureText(label).width / 2, y + logoH * 0.75);
-  }
-  y += 100 * SCALE;
-
-  // --- Greeting ---
-  if (data.greetingName) {
-    ctx.fillStyle = ACCENT;
-    ctx.font = `800 ${20 * SCALE}px ${FONT}`;
-    const headline = `Hi ${data.greetingName},`;
-    ctx.fillText(headline, CARD_W / 2 - ctx.measureText(headline).width / 2, y);
-    y += 28 * SCALE;
-    ctx.fillStyle = MUTED;
-    ctx.font = `500 ${12.5 * SCALE}px ${FONT}`;
-    const sub =
-      data.kind === "payment"
-        ? "Thank you for paying safely with ZUNO."
-        : "Thank you for selling safely with ZUNO.";
-    ctx.fillText(sub, CARD_W / 2 - ctx.measureText(sub).width / 2, y);
-    y += 42 * SCALE;
-  } else {
-    y += 8 * SCALE;
-  }
-
-  // --- Two-column summary: amount box (left) + detail list (right) ---
-  const colGutter = 16 * SCALE;
-  const leftW = (CARD_W - PAD * 2) * 0.42;
-  const rightX = PAD + leftW + colGutter;
-  const rightW = CARD_W - PAD - rightX;
-  const summaryTop = y;
-
-  // Right column: stacked "Label   Value" rows.
-  let rowY = summaryTop + 16 * SCALE;
-  for (const row of data.rows) {
-    ctx.fillStyle = MUTED;
-    ctx.font = `500 ${10.5 * SCALE}px ${FONT}`;
-    ctx.fillText(row.label, rightX, rowY);
-    ctx.fillStyle = INK;
-    ctx.font = `700 ${11 * SCALE}px ${FONT}`;
-    const labelW = Math.max(ctx.measureText(row.label).width, 0);
-    ctx.font = `500 ${10.5 * SCALE}px ${FONT}`;
-    const gapAfterLabel = 6 * SCALE;
-    ctx.font = `700 ${11 * SCALE}px ${FONT}`;
-    const valueLines = wrapText(ctx, row.value, rightW - labelW - gapAfterLabel);
-    if (valueLines.length <= 1) {
-      ctx.fillText(row.value, rightX + labelW + gapAfterLabel, rowY);
-      rowY += 30 * SCALE;
-    } else {
-      let vy = rowY;
-      for (const line of valueLines) {
-        ctx.fillText(line, rightX + labelW + gapAfterLabel, vy);
-        vy += 15 * SCALE;
-      }
-      rowY = vy + 15 * SCALE;
-    }
-  }
-  const rightColBottom = rowY;
-
-  // Left column: solid amount box.
-  const leftH = 132 * SCALE;
-  const leftGrad = ctx.createLinearGradient(PAD, summaryTop, PAD + leftW, summaryTop + leftH);
-  leftGrad.addColorStop(0, GOLD_1);
-  leftGrad.addColorStop(1, GOLD_2);
-  ctx.fillStyle = leftGrad;
-  ctx.fillRect(PAD, summaryTop, leftW, leftH);
-
-  ctx.fillStyle = BANNER_INK;
-  ctx.globalAlpha = 0.75;
-  ctx.font = `700 ${9.5 * SCALE}px ${FONT}`;
-  const totalLines = wrapText(ctx, data.totalLabel.toUpperCase(), leftW - 24 * SCALE);
-  let tly = summaryTop + 24 * SCALE;
-  for (const line of totalLines) {
-    ctx.fillText(line, PAD + 12 * SCALE, tly);
-    tly += 13 * SCALE;
-  }
-  ctx.globalAlpha = 1;
-
-  ctx.font = `800 ${18 * SCALE}px ${FONT}`;
-  const amountLines = wrapText(ctx, data.totalValue, leftW - 24 * SCALE);
-  let aly = summaryTop + leftH - (amountLines.length > 1 ? 44 : 34) * SCALE;
-  for (const line of amountLines) {
-    ctx.fillText(line, PAD + 12 * SCALE, aly);
-    aly += 22 * SCALE;
-  }
-
-  y = Math.max(rightColBottom, summaryTop + leftH) + 8 * SCALE;
-
-  // --- Note ---
-  if (noteLines.length) {
-    y += 10 * SCALE;
-    ctx.fillStyle = LIGHT_MUTED;
-    ctx.font = `500 ${10 * SCALE}px ${FONT}`;
-    for (const line of noteLines) {
-      ctx.fillText(line, PAD, y);
-      y += 16 * SCALE;
-    }
-  }
-
-  y += 32 * SCALE;
-
-  // --- Footer ---
-  ctx.fillStyle = MUTED;
-  ctx.font = `500 ${10.5 * SCALE}px ${FONT}`;
-  const questionLine = "Questions or feedback? We're here to help.";
-  ctx.fillText(questionLine, CARD_W / 2 - ctx.measureText(questionLine).width / 2, y);
-  y += 24 * SCALE;
-
-  ctx.fillStyle = INK;
-  ctx.font = `800 ${13 * SCALE}px ${FONT}`;
-  const brandLine = "ZUNO";
-  ctx.fillText(brandLine, CARD_W / 2 - ctx.measureText(brandLine).width / 2, y);
-  y += 20 * SCALE;
-
-  ctx.fillStyle = LIGHT_MUTED;
-  ctx.font = `500 ${9.5 * SCALE}px ${FONT}`;
-  const tagline = "Escrow. Trusted. Secured.";
-  ctx.fillText(tagline, CARD_W / 2 - ctx.measureText(tagline).width / 2, y);
-
-  y += 24 * SCALE;
-  ctx.strokeStyle = BORDER;
-  ctx.lineWidth = 1 * SCALE;
-  ctx.beginPath();
-  ctx.moveTo(PAD, y);
-  ctx.lineTo(CARD_W - PAD, y);
-  ctx.stroke();
-
+  draw(ctx, data, logo);
   return canvas;
 }
 

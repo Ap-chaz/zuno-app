@@ -1,3 +1,4 @@
+import { calculateFlatFee, FEE_PERCENT } from "@/lib/fees";
 import { apiClient, ApiError } from "@/lib/api/client";
 import { mockResolve, mockReject } from "@/lib/api/mock-adapter";
 import { env } from "@/config/env";
@@ -76,10 +77,9 @@ export const transactionsService = {
   /** Exact fees as the API will charge them. The UI never calculates fees for a real deal. */
   async quote(amount: number): Promise<FeeQuote> {
     if (env.useMockApi) {
-      const fee = Math.round(amount * 0.025);
-      const buyerFeeShare = Math.ceil(fee / 2);
-      return mockResolve({ itemPrice: amount, platformFee: fee, buyerFeeShare, sellerFeeShare: fee - buyerFeeShare,
-        buyerPays: amount + buyerFeeShare, sellerReceives: amount - (fee - buyerFeeShare), feePercent: 2.5 }, 150);
+      const f = calculateFlatFee(amount);
+      return mockResolve({ itemPrice: f.itemPrice, platformFee: f.totalFeeAmount, buyerFeeShare: f.buyerFeeShare,
+        sellerFeeShare: f.sellerFeeShare, buyerPays: f.buyerDeposit, sellerReceives: f.sellerPayout, feePercent: FEE_PERCENT }, 150);
     }
     const q = await apiClient.get<Record<string, number>>(`/transactions/quote?amount=${Math.round(amount)}`);
     return { itemPrice: q.item_price, platformFee: q.platform_fee, buyerFeeShare: q.buyer_fee_share,

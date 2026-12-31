@@ -7,6 +7,7 @@ import { Eye, EyeOff, Fingerprint, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AuthShell, SubmitButton, TextField } from "@/components/site/page/AuthShell";
 import photo from "@/assets/for-buyers-slide-1.jpg";
+import { safePath } from "@/lib/safe-path";
 import { homeFor } from "@/lib/zuno-role";
 import { ApiError } from "@/lib/api/client";
 import { authService } from "@/services/auth.service";
@@ -48,16 +49,10 @@ function Login() {
   const routeAfterLogin = () => {
     // Read the role the server just gave us (state may not have re-rendered yet).
     const role = authService.getStoredSession()?.user.role;
-    // Only same-site paths ("/x"), never "//host" or full URLs.
-    // and never back to a sign-in page.
-    if (
-      redirect &&
-      redirect.startsWith("/") &&
-      !redirect.startsWith("//") &&
-      !redirect.startsWith("/auth/") &&
-      role !== "admin"
-    ) {
-      router.history.push(redirect);
+    // Only pages on this site, and never back to a sign-in page.
+    const target = safePath(redirect);
+    if (target && !target.startsWith("/auth/") && role !== "admin") {
+      router.history.push(target);
       return;
     }
     navigate({ to: homeFor(role) });
@@ -103,6 +98,15 @@ function Login() {
       const restored = restoreSession();
       if (!restored) {
         toast.error("No saved session on this device — please log in with your password.");
+        return;
+      }
+      // The saved sign-in may have run out, or been ended by a new password.
+      const stillValid = await authService
+        .me()
+        .catch((e) => !(e instanceof ApiError && e.status === 401));
+      if (!stillValid) {
+        authService.clearBiometricSession();
+        toast.error("Your saved sign-in has ended. Log in with your password.");
         return;
       }
       routeAfterLogin();

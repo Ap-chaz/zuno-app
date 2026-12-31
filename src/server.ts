@@ -44,6 +44,20 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+/** Browser rules that protect visitors. Only the checkout may be shown inside another website. */
+function withSecurityHeaders(response: Response, path: string): Response {
+  const out = new Response(response.body, response);
+  out.headers.set("X-Content-Type-Options", "nosniff");
+  out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  out.headers.set("Strict-Transport-Security", "max-age=31536000");
+  out.headers.set("Permissions-Policy", "microphone=(), geolocation=()");
+  if (!path.startsWith("/checkout/")) {
+    out.headers.set("X-Frame-Options", "SAMEORIGIN");
+    out.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
+  }
+  return out;
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
@@ -55,7 +69,7 @@ export default {
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response), url.pathname);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

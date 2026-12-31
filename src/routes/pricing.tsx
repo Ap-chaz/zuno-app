@@ -1,3 +1,4 @@
+import { SUPPORT_MAILTO } from "@/lib/support";
 import { createFileRoute } from "@tanstack/react-router";
 import { Laptop, Shirt, Smartphone } from "lucide-react";
 import {
@@ -11,7 +12,14 @@ import {
 } from "@/components/site/page/parts";
 import { kes } from "@/components/site/page/kes";
 import market from "@/assets/pages/blur-market.webp";
-import { calculateFlatFee, MIN_FEE_KES } from "@/lib/fees";
+import {
+  calculateFlatFee,
+  FEE_PERCENT,
+  HALF_FEE_PERCENT,
+  MIN_DEAL_KES,
+  MIN_FEE_BELOW_KES,
+  MIN_FEE_KES,
+} from "@/lib/fees";
 
 export const Route = createFileRoute("/pricing")({
   head: () => ({
@@ -19,13 +27,12 @@ export const Route = createFileRoute("/pricing")({
       { title: "Pricing — ZUNO Escrow" },
       {
         name: "description",
-        content:
-          "Simple, flat 2.5% escrow fee, split evenly 50/50 between buyer (1.25%) and seller (1.25%). See what the buyer pays and the seller receives on real prices.",
+        content: `Simple, flat ${FEE_PERCENT}% escrow fee, split evenly 50/50 between buyer (${HALF_FEE_PERCENT}%) and seller (${HALF_FEE_PERCENT}%). See what the buyer pays and the seller receives on real prices.`,
       },
       { property: "og:title", content: "Pricing — ZUNO Escrow" },
       {
         property: "og:description",
-        content: "Flat 2.5% fee split 50/50. No subscriptions. No hidden costs.",
+        content: `Flat ${FEE_PERCENT}% fee split 50/50. No subscriptions. No hidden costs.`,
       },
     ],
   }),
@@ -46,7 +53,7 @@ function PricingPage() {
         title={
           <>
             One fee.
-            <br /> 2.5% per deal.
+            <br /> {FEE_PERCENT}% per deal.
           </>
         }
       >
@@ -65,7 +72,7 @@ function PricingPage() {
           items={[
             {
               title: "Split down the middle",
-              body: "Buyer and seller each cover 1.25%, so neither side carries the whole cost of a safe deal.",
+              body: `Buyer and seller each cover ${HALF_FEE_PERCENT}%, so neither side carries the whole cost of a safe deal.`,
             },
             {
               title: "Free if it's refunded",
@@ -73,7 +80,7 @@ function PricingPage() {
             },
             {
               title: "Nothing else to pay ZUNO",
-              body: `No setup, monthly or withdrawal fees. The smallest fee on any deal is KES ${MIN_FEE_KES}.`,
+              body: `No setup, monthly or withdrawal fees. Deals under ${kes(MIN_FEE_BELOW_KES)} pay our smallest fee, ${kes(MIN_FEE_KES)}, also shared equally.`,
             },
           ]}
         />
@@ -118,6 +125,10 @@ function PricingPage() {
             a: "If the dispute is resolved in the buyer's favour, the fee is refunded with the rest of the money.",
           },
           {
+            q: "What is the smallest deal?",
+            a: `${kes(MIN_DEAL_KES)}. On that, the buyer pays ${kes(calculateFlatFee(MIN_DEAL_KES).buyerDeposit)} and the seller gets ${kes(calculateFlatFee(MIN_DEAL_KES).sellerPayout)}.`,
+          },
+          {
             q: "Does the fee cover delivery?",
             a: "No. Delivery is between the buyer and seller. Agree who pays for it before the deal is funded.",
           },
@@ -132,7 +143,7 @@ function PricingPage() {
               Tell us roughly how many deals you do in a month.
             </p>
             <a
-              href="mailto:escrowzuno@gmail.com"
+              href={SUPPORT_MAILTO}
               className="mt-7 inline-flex h-[52px] items-center rounded-full bg-primary px-7 font-semibold text-[var(--room-navy)] transition-opacity hover:opacity-90"
             >
               Email us about pricing

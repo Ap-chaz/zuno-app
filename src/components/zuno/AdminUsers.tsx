@@ -173,11 +173,11 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
     });
   const askListing = () =>
     onAsk({
-      title: u.verified ? `Hide ${name}?` : `Verify and list ${name}?`,
+      title: u.verified ? `Hide ${name}?` : `Show ${name} to buyers?`,
       text: u.verified
         ? "Buyers will no longer see them in the list of verified sellers."
-        : "They'll be marked as verified, and buyers will see them in the list of sellers.",
-      confirm: u.verified ? "Hide" : "Verify and list",
+        : "Buyers will see them in the list of sellers. This only works once their identity check is approved.",
+      confirm: u.verified ? "Hide" : "Show",
       run: () =>
         finish(
           setListing.mutateAsync({ id: u.id, listed: !u.verified }),
@@ -235,7 +235,7 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
         {u.role === "seller" && (
           <button type="button" onClick={askListing} className={wideSoft}>
-            {u.verified ? "Hide from sellers" : "Verify and list"}
+            {u.verified ? "Hide from sellers" : "Show to buyers"}
           </button>
         )}
         {u.role === "seller" && u.tier === 1 && (

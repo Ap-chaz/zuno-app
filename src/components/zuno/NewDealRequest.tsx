@@ -6,6 +6,7 @@ import { Field, inputClass, Lines, Page, sandBox, wideGold } from "@/components/
 import { SellerPicker } from "@/components/zuno/SellerPicker";
 import { useCreateContract, useFeeQuote } from "@/hooks/queries/useContracts";
 import { DELIVERY_METHODS } from "@/services/contracts.service";
+import { MIN_DEAL_KES } from "@/lib/fees";
 import { formatCurrency } from "@/services/transactions.service";
 
 /**
@@ -34,7 +35,8 @@ export function NewDealRequest({ presetSellerId }: { presetSellerId?: string }) 
   const submit = async () => {
     if (!form.sellerId) return toast.error("Choose the seller.");
     if (!form.item.trim()) return toast.error("Say what you are buying.");
-    if (amount < 10) return toast.error("The minimum deal is Ksh 10.");
+    if (amount < MIN_DEAL_KES)
+      return toast.error(`The smallest deal is ${formatCurrency(MIN_DEAL_KES)}.`);
     if (form.expectations.trim().length < 20) {
       return toast.error(
         "Describe what you expect in at least 20 characters (size, colour, condition, accessories…).",
@@ -57,7 +59,9 @@ export function NewDealRequest({ presetSellerId }: { presetSellerId?: string }) 
     }
   };
 
-  const ready = quote && amount >= 10;
+  const ready = quote && amount >= MIN_DEAL_KES;
+  // Small deals pay the minimum fee, which is more than the percentage.
+  const atMinimum = quote && quote.platformFee > Math.round((amount * quote.feePercent) / 100);
   const written = form.expectations.trim().length;
   return (
     <Page title="New deal" back="/app">
@@ -78,7 +82,10 @@ export function NewDealRequest({ presetSellerId }: { presetSellerId?: string }) 
               onChange={set("item")}
             />
           </Field>
-          <Field label="Price you agreed (KES)">
+          <Field
+            label="Price you agreed (KES)"
+            hint={amount < MIN_DEAL_KES && `The smallest deal is ${formatCurrency(MIN_DEAL_KES)}.`}
+          >
             <input
               className={inputClass}
               inputMode="numeric"
@@ -139,7 +146,10 @@ export function NewDealRequest({ presetSellerId }: { presetSellerId?: string }) 
             </div>
           )}
           <p className="mt-3 text-[14px] text-muted-foreground">
-            {ready && `The fee is ${quote.feePercent}%, shared equally with the seller. `}
+            {ready &&
+              (atMinimum
+                ? `The fee is ${formatCurrency(quote.platformFee)}, our smallest, shared equally with the seller. `
+                : `The fee is ${quote.feePercent}%, shared equally with the seller. `)}
             You only pay after the seller agrees in writing. They have 48 hours to answer.
           </p>
           <button

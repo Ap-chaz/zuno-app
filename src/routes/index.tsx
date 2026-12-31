@@ -1,3 +1,4 @@
+import { FEE_PERCENT } from "@/lib/fees";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowRight, Check, RadioTower, Scale, ScrollText, ShieldCheck } from "lucide-react";
@@ -344,7 +345,7 @@ function ChapterVault() {
           </h2>
           <p className="mt-5 max-w-[56ch] text-body-lg text-muted-foreground">
             ZUNO sits between buyer and seller as the temporary custodian of the funds. Each side
-            can see exactly where the money is, at every moment. The 1–2.5% fee is split between
+            can see exactly where the money is, at every moment. The {FEE_PERCENT}% fee is split between
             buyer and seller.
           </p>
         </Reveal>

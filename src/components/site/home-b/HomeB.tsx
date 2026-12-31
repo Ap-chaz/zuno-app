@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
+import { FEE_PERCENT } from "@/lib/fees";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import {
   ChevronRight,
@@ -256,7 +258,7 @@ export function HomeB() {
           <div className="mx-auto mt-14 grid max-w-[960px] gap-8 text-left sm:grid-cols-3">
             {[
               { t: "WhatsApp", d: "+254 714 637 437", href: "https://wa.me/254714637437" },
-              { t: "Email", d: "escrowzuno@gmail.com", href: "mailto:escrowzuno@gmail.com" },
+              { t: "Email", d: SUPPORT_EMAIL, href: SUPPORT_MAILTO },
             ].map((c) => (
               <a key={c.t} href={c.href} className="border-l border-border pl-5 hover:opacity-70">
                 <span className="block text-[20px]">{c.t}</span>
@@ -281,7 +283,7 @@ export function HomeB() {
               </p>
             </div>
             <div className="self-start border-l border-border pl-6 lg:mt-3">
-              <p className="text-[20px]">2.5% per deal</p>
+              <p className="text-[20px]">{FEE_PERCENT}% per deal</p>
               <p className="mt-1 text-[15px] text-muted-foreground">
                 Split equally between buyer and seller.
               </p>

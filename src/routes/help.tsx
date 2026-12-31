@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
+import { FEE_PERCENT, HALF_FEE_PERCENT, MIN_FEE_KES } from "@/lib/fees";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ChevronDown, Mail, SearchX, TriangleAlert } from "lucide-react";
@@ -41,7 +43,7 @@ const faqs = [
   },
   {
     q: "What are the fees?",
-    a: "ZUNO charges a small escrow fee (typically 1.25%) on the buyer side and 1.25% on the seller side",
+    a: `${FEE_PERCENT}% of the price, shared equally: ${HALF_FEE_PERCENT}% from the buyer and ${HALF_FEE_PERCENT}% from the seller. The smallest fee is KES ${MIN_FEE_KES}.`,
   },
   {
     q: "Is my money safe?",
@@ -118,8 +120,8 @@ export function Help({ backTo, reportTo }: { backTo: string; reportTo: string })
         <ListRow
           icon={Mail}
           label="Email us"
-          note="support@zuno.app"
-          onClick={() => (window.location.href = "mailto:support@zuno.app")}
+          note={SUPPORT_EMAIL}
+          onClick={() => (window.location.href = SUPPORT_MAILTO)}
         />
       </ul>
     </Page>

@@ -11,7 +11,7 @@ import {
   TextLink,
 } from "@/components/site/page/parts";
 import { DealStory, type StoryStep } from "@/components/site/page/DealStory";
-import { calculateFlatFee } from "@/lib/fees";
+import { calculateFlatFee, FEE_PERCENT, MIN_FEE_KES } from "@/lib/fees";
 import { kes } from "@/components/site/page/kes";
 import blur from "@/assets/pages/blur-courier.webp";
 import soft from "@/assets/pages/soft-seller.webp";
@@ -85,7 +85,7 @@ const QUESTIONS = [
   },
   {
     q: "What does it cost me?",
-    a: "Half of the 2.5% fee, taken only when the deal completes and the money is released to you. If the deal is refunded, there is no fee.",
+    a: `Half of the ${FEE_PERCENT}% fee (KES ${MIN_FEE_KES} at least, shared with the buyer), taken only when the deal completes and the money is released to you. If the deal is refunded, there is no fee.`,
   },
 ];
 

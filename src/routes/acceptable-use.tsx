@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LegalPage } from "@/components/site/page/LegalPage";
 
@@ -66,7 +67,7 @@ export const Route = createFileRoute("/acceptable-use")({
       <h2>5. Reporting a violation</h2>
       <p>
         If you encounter a listing, message, or user that appears to violate this policy, report it
-        through Help &amp; Support or flag the relevant transaction so our team can review it.
+        by email to <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a> or flag the relevant transaction so our team can review it.
       </p>
       <h2>6. Enforcement</h2>
       <p>

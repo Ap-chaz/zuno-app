@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalPage } from "@/components/site/page/LegalPage";
 
@@ -60,8 +61,7 @@ export const Route = createFileRoute("/privacy")({
       </p>
       <h2>8. Contact</h2>
       <p>
-        Questions about this policy can be sent through the Help & Support section in your account
-        settings.
+        Send any questions about this policy to <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>.
       </p>
     </LegalPage>
   ),

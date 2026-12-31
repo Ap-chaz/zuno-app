@@ -7,7 +7,7 @@ import { Field, Heading, inputClass, Page, sandBox } from "@/components/zuno/das
 import { KycRequiredDialog } from "@/components/zuno/KycRequiredDialog";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { isKycVerified } from "@/lib/zuno-kyc";
-import { useContracts, useRespondToContract } from "@/hooks/queries/useContracts";
+import { useContracts, useCreateDeal, useRespondToContract } from "@/hooks/queries/useContracts";
 import { formatCurrency } from "@/services/transactions.service";
 import { DELIVERY_METHODS, type Contract } from "@/services/contracts.service";
 import { formatDateNairobi } from "@/lib/api/mappers";
@@ -21,7 +21,8 @@ function SellerContracts() {
   const { data, isLoading, isError, refetch } = useContracts();
   const rows = (data ?? []).filter((c) => c.viewerRole === "seller");
   const open = rows.filter((c) => c.status === "SELLER_REVIEWING");
-  const past = rows.filter((c) => c.status !== "SELLER_REVIEWING");
+  const stuck = rows.filter((c) => c.status === "AGREED" && !c.transactionId);
+  const past = rows.filter((c) => c.status !== "SELLER_REVIEWING" && !stuck.includes(c));
 
   return (
     <Page title="Requests">
@@ -40,10 +41,13 @@ function SellerContracts() {
         {open.map((c) => (
           <RequestCard key={c.id} c={c} />
         ))}
+        {stuck.map((c) => (
+          <StuckCard key={c.id} c={c} />
+        ))}
       </div>
       {past.length > 0 && (
         <>
-          <Heading first={open.length === 0}>Earlier</Heading>
+          <Heading first={open.length + stuck.length === 0}>Earlier</Heading>
           <ul className="mt-2">
             {past.map((c) => {
               const [icon, word] = PAST[c.status] ?? [Clock, "Closed"];
@@ -72,6 +76,34 @@ const PAST: Record<string, [typeof Check, string]> = {
   CANCELLED: [X, "Cancelled"],
 };
 
+/** Agreed, but the buyer has nothing to pay yet. */
+function StuckCard({ c }: { c: Contract }) {
+  const create = useCreateDeal();
+  return (
+    <section className={sandBox}>
+      <h2 className="break-words text-[17px] leading-tight tracking-[-0.02em]">{c.itemName}</h2>
+      <p className="mt-1 text-[14px] text-muted-foreground">
+        You agreed to {formatCurrency(c.amount)} with {c.buyerName}, but the payment link wasn't
+        made.
+      </p>
+      <button
+        type="button"
+        disabled={create.isPending}
+        onClick={() =>
+          create.mutate(c.id, {
+            onSuccess: () => toast.success("Done. The buyer can pay now."),
+            onError: (e) => toast.error(e instanceof Error ? e.message : "Please try again."),
+          })
+        }
+        className={goldPill + " mt-4"}
+      >
+        {create.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Send payment
+        link
+      </button>
+    </section>
+  );
+}
+
 function RequestCard({ c }: { c: Contract }) {
   const respond = useRespondToContract();
   const [text, setText] = useState("");
@@ -95,9 +127,7 @@ function RequestCard({ c }: { c: Contract }) {
       {
         onSuccess: () =>
           toast.success(
-            action === "confirm"
-              ? "Agreed. The buyer has been texted a payment link."
-              : "Request declined.",
+            action === "confirm" ? "Agreed. The buyer can pay now." : "Request declined.",
           ),
         onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save your answer."),
       },

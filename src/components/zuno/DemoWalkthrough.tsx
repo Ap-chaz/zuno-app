@@ -1,3 +1,4 @@
+import { calculateFlatFee, FEE_PERCENT } from "@/lib/fees";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -33,19 +34,15 @@ import { Lines, sandBox, wideGold, wideSoft } from "@/components/zuno/dash/ui";
 const WRAP = "mx-auto w-full max-w-md sm:max-w-xl lg:max-w-[884px]";
 
 const AMOUNT = 191311;
-const FEE_PERCENT = 2.5;
 
-// Same rounding as the API's calculate_fees().
 function quote(amount: number) {
-  const totalFee = Math.floor((amount * FEE_PERCENT) / 100 + 0.5);
-  const buyerShare = Math.ceil(totalFee / 2);
-  const sellerShare = totalFee - buyerShare;
+  const f = calculateFlatFee(amount);
   return {
-    totalFee,
-    buyerShare,
-    sellerShare,
-    buyerPays: amount + buyerShare,
-    sellerReceives: amount - sellerShare,
+    totalFee: f.totalFeeAmount,
+    buyerShare: f.buyerFeeShare,
+    sellerShare: f.sellerFeeShare,
+    buyerPays: f.buyerDeposit,
+    sellerReceives: f.sellerPayout,
   };
 }
 

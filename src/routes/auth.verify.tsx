@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { AuthShell, SubmitButton } from "@/components/site/page/AuthShell";
 import photo from "@/assets/pages/rider.webp";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { safePath } from "@/lib/safe-path";
 import { homeFor } from "@/lib/zuno-role";
 import { useAuth } from "@/hooks/useAuth";
 import { authService } from "@/services/auth.service";
@@ -25,6 +26,8 @@ function Verify() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
+  const checking = useRef(false);
+  const sending = useRef(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -42,27 +45,33 @@ function Verify() {
   }, []);
 
   const handleResend = async () => {
-    if (secondsLeft > 0) return;
+    if (secondsLeft > 0 || sending.current) return;
+    sending.current = true;
     try {
       await resendOtp();
       setSecondsLeft(RESEND_SECONDS);
       toast.success("A new code has been sent.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't send a new code.");
+    } finally {
+      sending.current = false;
     }
   };
 
   const handleVerify = async () => {
+    if (checking.current) return; // each wrong try counts, so a double tap must not use two
     if (code.length !== OTP_LENGTH) {
       setError(`Enter the full ${OTP_LENGTH}-digit code`);
       return;
     }
     setError(null);
     setIsVerifying(true);
+    checking.current = true;
     let verifiedUser;
     try {
       verifiedUser = await verifyOtp(code);
     } catch (err) {
+      checking.current = false;
       setIsVerifying(false);
       setCode("");
       setError(err instanceof Error ? err.message : "That code didn't work. Try again.");
@@ -72,8 +81,8 @@ function Verify() {
 
     let pendingRedirect: string | null = null;
     try {
-      pendingRedirect = sessionStorage.getItem("zuno_post_auth_redirect");
-      if (pendingRedirect) sessionStorage.removeItem("zuno_post_auth_redirect");
+      pendingRedirect = safePath(sessionStorage.getItem("zuno_post_auth_redirect"));
+      sessionStorage.removeItem("zuno_post_auth_redirect");
     } catch {
       // sessionStorage unavailable — fall through to role-based redirect.
     }

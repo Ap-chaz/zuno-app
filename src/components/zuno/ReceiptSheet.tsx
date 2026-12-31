@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { ChevronLeft, Download, Share2 } from "lucide-react";
 import {
   downloadReceipt,
@@ -18,9 +19,11 @@ export function ReceiptSheet({ data, onClose }: { data: ReceiptData; onClose: ()
 
   useEffect(() => {
     let active = true;
-    getReceiptImageDataUrl(data).then((url) => {
-      if (active) setImgUrl(url);
-    });
+    getReceiptImageDataUrl(data)
+      .then((url) => {
+        if (active) setImgUrl(url);
+      })
+      .catch(() => toast.error("Couldn't open the receipt. Please try again."));
     return () => {
       active = false;
     };
@@ -89,7 +92,7 @@ export function ReceiptSheet({ data, onClose }: { data: ReceiptData; onClose: ()
           <img
             src={imgUrl}
             alt={`Receipt #${data.id}`}
-            className="mx-auto block h-auto w-full max-w-sm sm:max-w-md lg:max-w-lg"
+            className="mx-auto block h-auto w-full max-w-[420px] rounded-[18px] border border-border"
           />
         ) : (
           <div className="mx-auto flex h-[60dvh] w-full max-w-sm items-center justify-center">

@@ -93,8 +93,12 @@ function PayPage() {
 
   const startPolling = () => {
     const started = Date.now();
+    let asking = false; // a slow answer must not pile up more questions behind it
+    if (timer.current) clearInterval(timer.current);
     setPhase("waiting");
     timer.current = setInterval(async () => {
+      if (asking) return;
+      asking = true;
       try {
         const s = await transactionsService.paymentStatus(tx.id);
         if (s.funded) {
@@ -106,11 +110,13 @@ function PayPage() {
         if (s.lastFailure) {
           if (timer.current) clearInterval(timer.current);
           setPhase("failed");
-          setMessage(`M-Pesa said: ${s.lastFailure}. Check the number and try again.`);
+          setMessage(`${s.lastFailure.replace(/[.\s]+$/, "")}. Check the number and try again.`);
           return;
         }
       } catch {
         /* keep polling; transient network errors are fine */
+      } finally {
+        asking = false;
       }
       if (Date.now() - started > GIVE_UP_MS) {
         if (timer.current) clearInterval(timer.current);

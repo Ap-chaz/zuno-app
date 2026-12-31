@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/support";
 import { Link } from "@tanstack/react-router";
 import { Logo } from "@/components/zuno/Logo";
 
@@ -74,7 +75,7 @@ const columns = [
 ] as const;
 
 const contactLinks = [
-  { label: "escrowzuno@gmail.com", href: "mailto:escrowzuno@gmail.com" },
+  { label: SUPPORT_EMAIL, href: SUPPORT_MAILTO },
   { label: "WhatsApp: +254 714 637 437", href: "https://wa.me/254714637437" },
 ] as const;
 
