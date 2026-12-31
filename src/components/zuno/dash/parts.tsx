@@ -42,10 +42,13 @@ export const statusIcon: Record<TxStatus, LucideIcon> = {
   Cancelled: X,
 };
 
-/** Scrolling page body, one centred column. */
+/**
+ * Scrolling page body, one centred column. `relative` keeps hidden (sr-only) elements inside it:
+ * without that they stretch the whole page and leave empty space underneath.
+ */
 export function DashPage({ children }: { children: ReactNode }) {
   return (
-    <div className="flex-1 overflow-y-auto px-5 pb-14 pt-5 sm:px-8 lg:px-1 lg:pt-1">
+    <div className="relative flex-1 overflow-y-auto px-5 pb-14 pt-5 sm:px-8 lg:-mx-2 lg:px-3 lg:pt-1">
       <div className="mx-auto max-w-[884px]">{children}</div>
     </div>
   );
@@ -272,7 +275,9 @@ export function DealRow({
         <Icon className="h-5 w-5" aria-hidden />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-semibold">{item}</span>
+        <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug">
+          {item}
+        </span>
         <span className="block text-[13px] leading-snug text-muted-foreground">{status}</span>
       </span>
       <span className="whitespace-nowrap text-right">

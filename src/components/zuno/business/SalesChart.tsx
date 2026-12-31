@@ -101,18 +101,21 @@ export function SalesChart({
           </span>
         ))}
       </div>
-      <table className="sr-only">
-        <caption>Money earned over time</caption>
-        <tbody>
-          {series.map((s) => (
-            <tr key={s.from}>
-              <th scope="row">{barName(s.from, days)}</th>
-              <td>{mask(formatCurrency(s.earned))}</td>
-              <td>{count(s.sales)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* A table ignores the sr-only height, so the box around it is what hides it */}
+      <div className="sr-only">
+        <table>
+          <caption>Money earned over time</caption>
+          <tbody>
+            {series.map((s) => (
+              <tr key={s.from}>
+                <th scope="row">{barName(s.from, days)}</th>
+                <td>{mask(formatCurrency(s.earned))}</td>
+                <td>{count(s.sales)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

@@ -51,7 +51,9 @@ export function TopProducts({ data }: { data: BusinessOverview }) {
       {data.topProducts.map((p) => (
         <li key={p.name} className="flex items-baseline justify-between gap-4 py-3.5">
           <span className="min-w-0">
-            <span className="block truncate text-[15px] font-semibold">{p.name}</span>
+            <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug">
+              {p.name}
+            </span>
             <span className="text-[13px] text-muted-foreground">
               {p.sales} {p.sales === 1 ? "sale" : "sales"}
             </span>
