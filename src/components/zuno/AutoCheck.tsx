@@ -17,7 +17,11 @@ const ASK_TIMES = 15;
 const needed: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: IdCard, title: "Your ID", text: "The real card or passport, not a photo of it" },
   { icon: ScanFace, title: "Your face", text: "A quick selfie to match with your ID" },
-  { icon: Sun, title: "Good light", text: "It takes about two minutes" },
+  {
+    icon: Sun,
+    title: "No glare",
+    text: "Turn off the flash and make sure your face on the card is clear",
+  },
 ];
 
 /**
@@ -140,7 +144,7 @@ export function AutoCheck({
   return (
     <AuthShell
       title="Verify your identity"
-      intro="So buyers and sellers know who they are dealing with."
+      intro="So buyers and sellers know who they are dealing with. It takes about two minutes."
       back={redirect ?? home}
       width="narrow"
     >
