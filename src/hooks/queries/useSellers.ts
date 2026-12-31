@@ -7,14 +7,6 @@ export const sellerKeys = {
   search: (query: string, category: string) => ["sellers", "search", query, category] as const,
 };
 
-/** Every seller a buyer can start a deal with (New Escrow dropdown). */
-export function useSellers() {
-  return useQuery({
-    queryKey: [...sellerKeys.all, "bookable"] as const,
-    queryFn: () => sellersService.listAll(),
-  });
-}
-
 /** Up to 10 sellers matching `query`, for the New Escrow picker. */
 export function useSellerPicker(query: string) {
   return useQuery({

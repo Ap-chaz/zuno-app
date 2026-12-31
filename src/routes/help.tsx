@@ -39,7 +39,7 @@ const faqs = [
   },
   {
     q: "How are sellers verified?",
-    a: "Every seller goes through national ID verification, biometric selfie match, and business document checks before going live.",
+    a: "With a national ID check and a selfie match. Sellers with the Verified business badge also sent their registration certificate and KRA PIN, which we checked.",
   },
   {
     q: "What are the fees?",

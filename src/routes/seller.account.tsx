@@ -3,12 +3,14 @@ import { getAvatarInitial } from "@/lib/user-display";
 import {
   BadgeCheck,
   Bell,
+  ChartNoAxesColumn,
   Code,
   FileText,
   HelpCircle,
   IdCard,
   LogOut,
   ShieldCheck,
+  Store,
   User,
   Users,
   Wallet,
@@ -77,6 +79,22 @@ function SellerAccount() {
           note={LEVEL_NOTE[tier]}
           to="/seller/verification"
         />
+        {tier === "verified" && (
+          <>
+            <ListRow
+              icon={Store}
+              label="Your business"
+              note="What buyers read, and your social media"
+              to="/seller/business"
+            />
+            <ListRow
+              icon={ChartNoAxesColumn}
+              label="Sales"
+              note="Charts and monthly statements"
+              to="/seller/sales"
+            />
+          </>
+        )}
         <ListRow icon={Wallet} label="Payouts" to="/seller/transactions" />
         <ListRow icon={Users} label="Customers" to="/seller/customers" />
         <ListRow

@@ -23,6 +23,18 @@ export interface AdminUser {
   createdAt: string; dealCount: number; disputeCount: number;
 }
 
+export interface AdminBusiness {
+  sellerId: string; name: string; registrationNumber: string; kraPin: string; category: string; location: string;
+  certificateUrl?: string; owner: string; phone: string; email?: string; deals: number;
+}
+
+/** One application, so the demo admin has something to check. */
+let mockBusinesses: AdminBusiness[] = [
+  { sellerId: "9", name: "Baraka Electronics", registrationNumber: "PVT-9XU2KQ7", kraPin: "P051998877K",
+    category: "Phones & electronics", location: "Luthuli Avenue, Nairobi", owner: "Baraka Mutua",
+    phone: "+254700000009", deals: 12 },
+];
+
 export interface AdminPayout {
   id: string; transactionId: string; type: "SELLER_RELEASE" | "BUYER_REFUND" | "SPLIT_SELLER" | "SPLIT_BUYER";
   amount: number; phone: string; status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "NEEDS_REVIEW";
@@ -31,7 +43,7 @@ export interface AdminPayout {
 
 export interface AdminMetrics {
   total: number; completed: number; disputed: number; funded: number; pending: number;
-  revenue: number; inEscrow: number; sellers: number; verifiedSellers: number; pendingKyc: number;
+  revenue: number; inEscrow: number; sellers: number; verifiedSellers: number; pendingKyc: number; pendingBusinesses: number;
   disputes: number; resolvedDisputes: number; openDisputes: number;
 }
 
@@ -85,6 +97,24 @@ export const adminService = {
       suspensionReason: u.suspension_reason ?? undefined, suspendedUntil: u.suspended_until ?? undefined,
       createdAt: toIso(u.created_at), dealCount: n(u.deal_count), disputeCount: n(u.dispute_count),
     }));
+  },
+
+  async businesses(): Promise<AdminBusiness[]> {
+    if (env.useMockApi) return mockResolve(mockBusinesses);
+    const rows = await apiClient.getList<Raw>("/admin/businesses", "businesses");
+    return rows.map((b) => ({
+      sellerId: String(b.seller_id), name: b.business_name, registrationNumber: b.registration_number ?? "",
+      kraPin: b.kra_pin ?? "", category: b.category ?? "", location: b.location ?? "",
+      certificateUrl: b.certificate_url ?? undefined, owner: b.full_name, phone: b.phone_number,
+      email: b.email ?? undefined, deals: n(b.deals),
+    }));
+  },
+  async reviewBusiness(sellerId: string, decision: "APPROVED" | "REJECTED", reason?: string) {
+    if (env.useMockApi) {
+      mockBusinesses = mockBusinesses.filter((b) => b.sellerId !== sellerId);
+      return mockResolve(undefined);
+    }
+    await apiClient.post(`/admin/businesses/${sellerId}/review`, { decision, reason });
   },
 
   async setTier(userId: string, tier: 1 | 2, notes: string) {
@@ -143,14 +173,14 @@ export const adminService = {
   async metrics(): Promise<AdminMetrics> {
     if (env.useMockApi)
       return mockResolve({ total: 0, completed: 0, disputed: 0, funded: 0, pending: 0, revenue: 0, inEscrow: 0,
-        sellers: 0, verifiedSellers: 0, pendingKyc: 0, disputes: 0, resolvedDisputes: 0, openDisputes: 0 });
+        sellers: 0, verifiedSellers: 0, pendingKyc: 0, pendingBusinesses: mockBusinesses.length, disputes: 0, resolvedDisputes: 0, openDisputes: 0 });
     const r = await apiClient.get<Raw>("/admin/metrics");
     return {
       total: n(r.transactions.total_transactions), completed: n(r.transactions.completed),
       disputed: n(r.transactions.disputed), funded: n(r.transactions.funded), pending: n(r.transactions.pending),
       revenue: n(r.transactions.total_revenue), inEscrow: n(r.transactions.funds_in_escrow),
       sellers: n(r.users.total_sellers), verifiedSellers: n(r.users.verified_sellers),
-      pendingKyc: n(r.users.pending_verification), disputes: n(r.disputes.total_disputes),
+      pendingKyc: n(r.users.pending_verification), pendingBusinesses: n(r.users.pending_businesses), disputes: n(r.disputes.total_disputes),
       resolvedDisputes: n(r.disputes.resolved), openDisputes: n(r.disputes.open_disputes),
     };
   },

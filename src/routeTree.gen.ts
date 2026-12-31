@@ -30,6 +30,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin.analytics'
+import { Route as AdminBusinessesRouteImport } from './routes/admin.businesses'
 import { Route as AdminBuyersRouteImport } from './routes/admin.buyers'
 import { Route as AdminDisputesRouteImport } from './routes/admin.disputes'
 import { Route as AdminKycRouteImport } from './routes/admin.kyc'
@@ -66,6 +67,7 @@ import { Route as DealTransactionIdRouteImport } from './routes/deal.$transactio
 import { Route as PayTransactionIdRouteImport } from './routes/pay.$transactionId'
 import { Route as SellerIndexRouteImport } from './routes/seller.index'
 import { Route as SellerAccountRouteImport } from './routes/seller.account'
+import { Route as SellerBusinessRouteImport } from './routes/seller.business'
 import { Route as SellerContractsRouteImport } from './routes/seller.contracts'
 import { Route as SellerCustomersRouteImport } from './routes/seller.customers'
 import { Route as SellerDeliveriesRouteImport } from './routes/seller.deliveries'
@@ -75,6 +77,7 @@ import { Route as SellerHelpRouteImport } from './routes/seller.help'
 import { Route as SellerNotificationsRouteImport } from './routes/seller.notifications'
 import { Route as SellerProtectedDealRouteImport } from './routes/seller.protected-deal'
 import { Route as SellerSafepayRouteImport } from './routes/seller.safepay'
+import { Route as SellerSalesRouteImport } from './routes/seller.sales'
 import { Route as SellerSettingsRouteImport } from './routes/seller.settings'
 import { Route as SellerTransactionsRouteImport } from './routes/seller.transactions'
 import { Route as SellerVerificationRouteImport } from './routes/seller.verification'
@@ -187,6 +190,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   id: '/admin/analytics',
   path: '/admin/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminBusinessesRoute = AdminBusinessesRouteImport.update({
+  id: '/admin/businesses',
+  path: '/admin/businesses',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminBuyersRoute = AdminBuyersRouteImport.update({
@@ -369,6 +377,11 @@ const SellerAccountRoute = SellerAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => SellerRoute,
 } as any)
+const SellerBusinessRoute = SellerBusinessRouteImport.update({
+  id: '/business',
+  path: '/business',
+  getParentRoute: () => SellerRoute,
+} as any)
 const SellerContractsRoute = SellerContractsRouteImport.update({
   id: '/contracts',
   path: '/contracts',
@@ -412,6 +425,11 @@ const SellerProtectedDealRoute = SellerProtectedDealRouteImport.update({
 const SellerSafepayRoute = SellerSafepayRouteImport.update({
   id: '/safepay',
   path: '/safepay',
+  getParentRoute: () => SellerRoute,
+} as any)
+const SellerSalesRoute = SellerSalesRouteImport.update({
+  id: '/sales',
+  path: '/sales',
   getParentRoute: () => SellerRoute,
 } as any)
 const SellerSettingsRoute = SellerSettingsRouteImport.update({
@@ -476,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/businesses': typeof AdminBusinessesRoute
   '/admin/buyers': typeof AdminBuyersRoute
   '/admin/disputes': typeof AdminDisputesRoute
   '/admin/kyc': typeof AdminKycRoute
@@ -510,6 +529,7 @@ export interface FileRoutesByFullPath {
   '/deal/$transactionId': typeof DealTransactionIdRoute
   '/pay/$transactionId': typeof PayTransactionIdRoute
   '/seller/account': typeof SellerAccountRoute
+  '/seller/business': typeof SellerBusinessRoute
   '/seller/contracts': typeof SellerContractsRoute
   '/seller/customers': typeof SellerCustomersRoute
   '/seller/deliveries': typeof SellerDeliveriesRoute
@@ -519,6 +539,7 @@ export interface FileRoutesByFullPath {
   '/seller/notifications': typeof SellerNotificationsRoute
   '/seller/protected-deal': typeof SellerProtectedDealRoute
   '/seller/safepay': typeof SellerSafepayRoute
+  '/seller/sales': typeof SellerSalesRoute
   '/seller/settings': typeof SellerSettingsRoute
   '/seller/transactions': typeof SellerTransactionsRoute
   '/seller/verification': typeof SellerVerificationRoute
@@ -550,6 +571,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/businesses': typeof AdminBusinessesRoute
   '/admin/buyers': typeof AdminBuyersRoute
   '/admin/disputes': typeof AdminDisputesRoute
   '/admin/kyc': typeof AdminKycRoute
@@ -584,6 +606,7 @@ export interface FileRoutesByTo {
   '/deal/$transactionId': typeof DealTransactionIdRoute
   '/pay/$transactionId': typeof PayTransactionIdRoute
   '/seller/account': typeof SellerAccountRoute
+  '/seller/business': typeof SellerBusinessRoute
   '/seller/contracts': typeof SellerContractsRoute
   '/seller/customers': typeof SellerCustomersRoute
   '/seller/deliveries': typeof SellerDeliveriesRoute
@@ -593,6 +616,7 @@ export interface FileRoutesByTo {
   '/seller/notifications': typeof SellerNotificationsRoute
   '/seller/protected-deal': typeof SellerProtectedDealRoute
   '/seller/safepay': typeof SellerSafepayRoute
+  '/seller/sales': typeof SellerSalesRoute
   '/seller/settings': typeof SellerSettingsRoute
   '/seller/transactions': typeof SellerTransactionsRoute
   '/seller/verification': typeof SellerVerificationRoute
@@ -627,6 +651,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/businesses': typeof AdminBusinessesRoute
   '/admin/buyers': typeof AdminBuyersRoute
   '/admin/disputes': typeof AdminDisputesRoute
   '/admin/kyc': typeof AdminKycRoute
@@ -661,6 +686,7 @@ export interface FileRoutesById {
   '/deal/$transactionId': typeof DealTransactionIdRoute
   '/pay/$transactionId': typeof PayTransactionIdRoute
   '/seller/account': typeof SellerAccountRoute
+  '/seller/business': typeof SellerBusinessRoute
   '/seller/contracts': typeof SellerContractsRoute
   '/seller/customers': typeof SellerCustomersRoute
   '/seller/deliveries': typeof SellerDeliveriesRoute
@@ -670,6 +696,7 @@ export interface FileRoutesById {
   '/seller/notifications': typeof SellerNotificationsRoute
   '/seller/protected-deal': typeof SellerProtectedDealRoute
   '/seller/safepay': typeof SellerSafepayRoute
+  '/seller/sales': typeof SellerSalesRoute
   '/seller/settings': typeof SellerSettingsRoute
   '/seller/transactions': typeof SellerTransactionsRoute
   '/seller/verification': typeof SellerVerificationRoute
@@ -705,6 +732,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/admin/analytics'
+    | '/admin/businesses'
     | '/admin/buyers'
     | '/admin/disputes'
     | '/admin/kyc'
@@ -739,6 +767,7 @@ export interface FileRouteTypes {
     | '/deal/$transactionId'
     | '/pay/$transactionId'
     | '/seller/account'
+    | '/seller/business'
     | '/seller/contracts'
     | '/seller/customers'
     | '/seller/deliveries'
@@ -748,6 +777,7 @@ export interface FileRouteTypes {
     | '/seller/notifications'
     | '/seller/protected-deal'
     | '/seller/safepay'
+    | '/seller/sales'
     | '/seller/settings'
     | '/seller/transactions'
     | '/seller/verification'
@@ -779,6 +809,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/admin/analytics'
+    | '/admin/businesses'
     | '/admin/buyers'
     | '/admin/disputes'
     | '/admin/kyc'
@@ -813,6 +844,7 @@ export interface FileRouteTypes {
     | '/deal/$transactionId'
     | '/pay/$transactionId'
     | '/seller/account'
+    | '/seller/business'
     | '/seller/contracts'
     | '/seller/customers'
     | '/seller/deliveries'
@@ -822,6 +854,7 @@ export interface FileRouteTypes {
     | '/seller/notifications'
     | '/seller/protected-deal'
     | '/seller/safepay'
+    | '/seller/sales'
     | '/seller/settings'
     | '/seller/transactions'
     | '/seller/verification'
@@ -855,6 +888,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/admin/analytics'
+    | '/admin/businesses'
     | '/admin/buyers'
     | '/admin/disputes'
     | '/admin/kyc'
@@ -889,6 +923,7 @@ export interface FileRouteTypes {
     | '/deal/$transactionId'
     | '/pay/$transactionId'
     | '/seller/account'
+    | '/seller/business'
     | '/seller/contracts'
     | '/seller/customers'
     | '/seller/deliveries'
@@ -898,6 +933,7 @@ export interface FileRouteTypes {
     | '/seller/notifications'
     | '/seller/protected-deal'
     | '/seller/safepay'
+    | '/seller/sales'
     | '/seller/settings'
     | '/seller/transactions'
     | '/seller/verification'
@@ -932,6 +968,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsRoute: typeof TermsRoute
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
+  AdminBusinessesRoute: typeof AdminBusinessesRoute
   AdminBuyersRoute: typeof AdminBuyersRoute
   AdminDisputesRoute: typeof AdminDisputesRoute
   AdminKycRoute: typeof AdminKycRoute
@@ -1102,6 +1139,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/analytics'
       fullPath: '/admin/analytics'
       preLoaderRoute: typeof AdminAnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/businesses': {
+      id: '/admin/businesses'
+      path: '/admin/businesses'
+      fullPath: '/admin/businesses'
+      preLoaderRoute: typeof AdminBusinessesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/buyers': {
@@ -1356,6 +1400,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SellerAccountRouteImport
       parentRoute: typeof SellerRoute
     }
+    '/seller/business': {
+      id: '/seller/business'
+      path: '/business'
+      fullPath: '/seller/business'
+      preLoaderRoute: typeof SellerBusinessRouteImport
+      parentRoute: typeof SellerRoute
+    }
     '/seller/contracts': {
       id: '/seller/contracts'
       path: '/contracts'
@@ -1417,6 +1468,13 @@ declare module '@tanstack/react-router' {
       path: '/safepay'
       fullPath: '/seller/safepay'
       preLoaderRoute: typeof SellerSafepayRouteImport
+      parentRoute: typeof SellerRoute
+    }
+    '/seller/sales': {
+      id: '/seller/sales'
+      path: '/sales'
+      fullPath: '/seller/sales'
+      preLoaderRoute: typeof SellerSalesRouteImport
       parentRoute: typeof SellerRoute
     }
     '/seller/settings': {
@@ -1524,6 +1582,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface SellerRouteChildren {
   SellerAccountRoute: typeof SellerAccountRoute
+  SellerBusinessRoute: typeof SellerBusinessRoute
   SellerContractsRoute: typeof SellerContractsRoute
   SellerCustomersRoute: typeof SellerCustomersRoute
   SellerDeliveriesRoute: typeof SellerDeliveriesRoute
@@ -1533,6 +1592,7 @@ interface SellerRouteChildren {
   SellerNotificationsRoute: typeof SellerNotificationsRoute
   SellerProtectedDealRoute: typeof SellerProtectedDealRoute
   SellerSafepayRoute: typeof SellerSafepayRoute
+  SellerSalesRoute: typeof SellerSalesRoute
   SellerSettingsRoute: typeof SellerSettingsRoute
   SellerTransactionsRoute: typeof SellerTransactionsRoute
   SellerVerificationRoute: typeof SellerVerificationRoute
@@ -1542,6 +1602,7 @@ interface SellerRouteChildren {
 
 const SellerRouteChildren: SellerRouteChildren = {
   SellerAccountRoute: SellerAccountRoute,
+  SellerBusinessRoute: SellerBusinessRoute,
   SellerContractsRoute: SellerContractsRoute,
   SellerCustomersRoute: SellerCustomersRoute,
   SellerDeliveriesRoute: SellerDeliveriesRoute,
@@ -1551,6 +1612,7 @@ const SellerRouteChildren: SellerRouteChildren = {
   SellerNotificationsRoute: SellerNotificationsRoute,
   SellerProtectedDealRoute: SellerProtectedDealRoute,
   SellerSafepayRoute: SellerSafepayRoute,
+  SellerSalesRoute: SellerSalesRoute,
   SellerSettingsRoute: SellerSettingsRoute,
   SellerTransactionsRoute: SellerTransactionsRoute,
   SellerVerificationRoute: SellerVerificationRoute,
@@ -1582,6 +1644,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsRoute: TermsRoute,
   AdminAnalyticsRoute: AdminAnalyticsRoute,
+  AdminBusinessesRoute: AdminBusinessesRoute,
   AdminBuyersRoute: AdminBuyersRoute,
   AdminDisputesRoute: AdminDisputesRoute,
   AdminKycRoute: AdminKycRoute,

@@ -1,6 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Lock } from "lucide-react";
-import { Circle, Page, sandBox, Tag, wideGold, wideSoft } from "@/components/zuno/dash/ui";
+import { Check, Clock, Lock, TriangleAlert } from "lucide-react";
+import { ErrorState, ListSkeleton } from "@/components/common/StateViews";
+import { ApplyForm } from "@/components/zuno/business/ApplyForm";
+import { Circle, Notice, Page, sandBox, Tag, wideGold, wideSoft } from "@/components/zuno/dash/ui";
+import { useBusiness } from "@/hooks/queries/useBusiness";
 import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/seller/verification")({
@@ -11,8 +14,8 @@ export const Route = createFileRoute("/seller/verification")({
 const fmt = (n: number) => `Ksh ${n.toLocaleString("en-KE")}`;
 
 /**
- * Levels are set by a ZUNO admin after checking documents. Nothing on this page can change them,
- * so it only shows the real level and how to move up.
+ * Levels are set by a ZUNO admin after checking documents. This page shows the real level and
+ * sends the papers for the next one.
  */
 function SellerVerification() {
   const { user } = useAuth();
@@ -50,17 +53,48 @@ function SellerVerification() {
         </Link>
       )}
       {tier === 1 && (
-        <div className="mt-8 max-w-[60ch]">
-          <h2 className="text-[18px] tracking-[-0.025em]">Move up to Verified business</h2>
-          <p className="mt-1 text-[15px] text-muted-foreground">
-            Send ZUNO your business registration certificate and KRA PIN. We check them and raise
-            your level.
-          </p>
-          <Link to="/seller/help" className={wideSoft + " mt-5 sm:w-auto sm:max-w-[240px]"}>
-            Contact support
-          </Link>
-        </div>
+        <Business />
+      )}
+      {tier === 2 && (
+        <Link to="/seller/business" className={wideSoft + " mt-6 sm:w-auto sm:max-w-[240px]"}>
+          See your business
+        </Link>
       )}
     </Page>
+  );
+}
+
+/** Moving up from verified seller to verified business. */
+function Business() {
+  const { data, isLoading, isError, refetch } = useBusiness();
+  return (
+    <section className="mt-10">
+      <h2 className="text-[18px] tracking-[-0.025em]">Move up to Verified business</h2>
+      <p className="mb-4 mt-1 max-w-[60ch] text-[15px] text-muted-foreground">
+        You get sales reports, higher limits and a place on Verified Sellers, where buyers can find
+        your social media pages.
+      </p>
+      {isLoading ? (
+        <ListSkeleton rows={2} />
+      ) : isError || !data ? (
+        <ErrorState description="Couldn't load your application." onRetry={() => refetch()} />
+      ) : data.status === "SUBMITTED" ? (
+        <Notice icon={Clock}>
+          We're checking {data.business.name}. We'll let you know as soon as it's done.
+        </Notice>
+      ) : (
+        <>
+          {data.reason && (
+            <Notice icon={TriangleAlert} tone="red">
+              {data.status === "REMOVED"
+                ? "Your business level was taken back"
+                : "We couldn't verify your business"}
+              : {data.reason}
+            </Notice>
+          )}
+          <ApplyForm old={data.business} />
+        </>
+      )}
+    </section>
   );
 }

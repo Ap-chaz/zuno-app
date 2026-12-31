@@ -132,7 +132,7 @@ function About() {
                 width={720}
                 height={900}
                 loading="lazy"
-                className="aspect-square w-full rounded-[20px] object-top sm:aspect-[4/5] bg-surface-2 object-cover"
+                className="aspect-square w-full rounded-[20px] border border-border object-cover object-top sm:aspect-[4/5]"
               />
               <h3 className="mt-5 text-[19px] tracking-[-0.015em]">{m.name}</h3>
               <p className="mt-0.5 text-[15px] text-[var(--gold-text)]">{m.role}</p>

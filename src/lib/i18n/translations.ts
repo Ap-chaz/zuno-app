@@ -41,6 +41,8 @@ export const translations = {
     nav_settings: "Settings",
     nav_help: "Help",
     nav_developers: "Developers",
+    nav_sales: "Sales",
+    nav_business: "Your business",
     nav_account: "Account",
 
     home_greeting: "Hi",
@@ -104,6 +106,8 @@ export const translations = {
     nav_settings: "Mipangilio",
     nav_help: "Msaada",
     nav_developers: "Wasanidi",
+    nav_sales: "Mauzo",
+    nav_business: "Biashara yako",
     nav_account: "Akaunti",
 
     home_greeting: "Habari",

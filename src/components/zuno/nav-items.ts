@@ -1,4 +1,13 @@
-import { AlertTriangle, Home, Inbox, LayoutDashboard, Store, Truck, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  ChartNoAxesColumn,
+  Home,
+  Inbox,
+  LayoutDashboard,
+  Store,
+  Truck,
+  Wallet,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import type { TranslationKey } from "@/lib/i18n/translations";
 
@@ -7,6 +16,8 @@ export type NavItem = {
   labelKey: TranslationKey;
   icon: ComponentType<{ className?: string }>;
   matchPrefix?: string;
+  /** Only in the menu of verified businesses. */
+  business?: boolean;
 };
 
 export const buyerNavItems: NavItem[] = [
@@ -26,6 +37,7 @@ export const sellerNavItems: NavItem[] = [
   { to: "/seller/contracts", labelKey: "nav_requests", icon: Inbox },
   { to: "/seller/deliveries", labelKey: "nav_orders", icon: Truck },
   { to: "/seller/transactions", labelKey: "nav_payouts", icon: Wallet },
+  { to: "/seller/sales", labelKey: "nav_sales", icon: ChartNoAxesColumn, business: true },
   {
     to: "/seller/disputes",
     labelKey: "nav_disputes",

@@ -1,11 +1,15 @@
 import { apiClient } from "@/lib/api/client";
 import { mockResolve, mockReject } from "@/lib/api/mock-adapter";
 import { env } from "@/config/env";
-import { sellers as seedSellers, categories as seedCategories } from "@/lib/zuno-data";
+import { sellers as seedSellers } from "@/lib/zuno-data";
+import { BUSINESS_CATEGORIES } from "@/services/business.service";
 import type { Seller } from "@/types/models";
 
-// Adapts the shared seed data (see transactions.service.ts for the rationale).
-const MOCK_SELLERS: Seller[] = seedSellers;
+// The last one stands for a seller who is not a business: found only by name, never listed.
+const MOCK_SELLERS: Seller[] = [
+  ...seedSellers,
+  { id: "mary-achieng", name: "Mary Achieng", initials: "MA", rating: 0, reviews: 0, category: "", verified: false, idChecked: true, deals: 3, tagline: "", color: "" },
+];
 
 const PALETTE = ["#7c3aed", "#d4a017", "#0ea5e9", "#10b981", "#f43f5e", "#f97316"];
 
@@ -18,42 +22,30 @@ function mapSeller(r: Record<string, any>): Seller { // eslint-disable-line @typ
     initials: name.split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase(),
     rating: Number(r.average_rating ?? 0),
     reviews: Number(r.total_ratings ?? 0),
-    category: "General",
-    verified: Boolean(r.is_verified),
-    verificationTier: r.is_verified ? "verified" : "unverified",
+    category: String(r.category ?? ""),
+    location: r.location ?? undefined,
+    verified: r.is_business === true,
+    verificationTier: r.is_business === true ? "verified" : "unverified",
+    idChecked: Boolean(r.is_verified),
+    links: r.links ?? undefined,
     deals: Number(r.completed_transactions ?? 0),
     tagline: String(r.bio ?? ""),
     color: PALETTE[Number(id) % PALETTE.length],
   };
 }
 
-export const SELLER_CATEGORIES = seedCategories;
+export const SELLER_CATEGORIES = ["All", ...BUSINESS_CATEGORIES] as const;
 
 export const sellersService = {
-  /** Verified Sellers directory: only sellers an admin has listed. */
-  async list(): Promise<Seller[]> {
-    if (env.useMockApi) return mockResolve(MOCK_SELLERS.filter((s) => s.verified));
-    const rows = await apiClient.getList<Record<string, any>>("/sellers", "sellers"); // eslint-disable-line @typescript-eslint/no-explicit-any
-    return rows.map(mapSeller);
-  },
-
-  /** Everyone a buyer may start a deal with (New Escrow dropdown). Not limited to verified sellers. */
-  async listAll(): Promise<Seller[]> {
-    if (env.useMockApi) return mockResolve([...MOCK_SELLERS]);
-    const rows = await apiClient.getList<Record<string, any>>("/sellers?all=1", "sellers"); // eslint-disable-line @typescript-eslint/no-explicit-any
-    return rows.map(mapSeller);
-  },
-
   /**
-   * Search-as-you-type for the New Escrow seller picker. Returns at most `limit`
-   * matches among every active, phone-verified seller (not only the directory).
-   * An empty query returns the top sellers so the list is never blank.
+   * Finding the seller for a new deal. Shows verified businesses until two letters of a name are
+   * typed, then every active seller with that name.
    */
   async searchBookable(query: string, limit = 10): Promise<Seller[]> {
     const q = query.trim();
     if (env.useMockApi) {
       const needle = q.toLowerCase();
-      return mockResolve(MOCK_SELLERS.filter((s) => !needle || s.name.toLowerCase().includes(needle)).slice(0, limit));
+      return mockResolve(MOCK_SELLERS.filter((s) => (s.verified || needle.length > 1) && s.name.toLowerCase().includes(needle)).slice(0, limit));
     }
     const params = new URLSearchParams({ all: "1", limit: String(limit) });
     if (q) params.set("q", q);
@@ -71,15 +63,25 @@ export const sellersService = {
     return mapSeller(r.seller);
   },
 
+  /** Verified Sellers: verified businesses only, by name or social media handle. */
   async search(query: string, category = "All"): Promise<Seller[]> {
-    const all = await this.list();
-    const q = query.trim().toLowerCase();
-    return all.filter((s) => {
-      const matchesCategory = category === "All" || s.category === category;
-      const matchesQuery =
-        !q || s.name.toLowerCase().includes(q) || s.tagline.toLowerCase().includes(q);
-      return matchesCategory && matchesQuery;
-    });
+    const q = query.trim();
+    if (env.useMockApi) {
+      const needle = q.toLowerCase();
+      return mockResolve(
+        MOCK_SELLERS.filter(
+          (s) =>
+            s.verified &&
+            (category === "All" || s.category === category) &&
+            (s.name + " " + s.tagline).toLowerCase().includes(needle),
+        ),
+      );
+    }
+    const params = new URLSearchParams({ limit: "100" });
+    if (q) params.set("q", q);
+    if (category !== "All") params.set("category", category);
+    const rows = await apiClient.getList<Record<string, any>>(`/sellers?${params}`, "sellers"); // eslint-disable-line @typescript-eslint/no-explicit-any
+    return rows.map(mapSeller);
   },
 
   /** Admin-only: suspend hides a seller from buyer listings regardless of verification tier. */

@@ -25,6 +25,10 @@ function useAdminMutation<A>(fn: (a: A) => Promise<unknown>) {
 export const useReviewKyc = () =>
   useAdminMutation((a: { id: string; decision: "APPROVED" | "REJECTED"; notes: string; reason?: string }) =>
     adminService.reviewKyc(a.id, a.decision, a.notes, a.reason));
+export const useAdminBusinesses = () => useQuery({ queryKey: k("businesses"), queryFn: () => adminService.businesses() });
+export const useReviewBusiness = () =>
+  useAdminMutation((a: { sellerId: string; decision: "APPROVED" | "REJECTED"; reason?: string }) =>
+    adminService.reviewBusiness(a.sellerId, a.decision, a.reason));
 export const useSetTier = () => useAdminMutation((a: { id: string; tier: 1 | 2; notes: string }) => adminService.setTier(a.id, a.tier, a.notes));
 export const useSetListing = () => useAdminMutation((a: { id: string; listed: boolean }) => adminService.setListing(a.id, a.listed));
 export const useSetRole = () => useAdminMutation((a: { id: string; role: "buyer" | "seller" }) => adminService.setRole(a.id, a.role));

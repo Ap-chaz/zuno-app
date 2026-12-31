@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BadgeCheck,
+  Building2,
   ChartNoAxesColumn,
   LayoutDashboard,
   LifeBuoy,
@@ -37,6 +38,7 @@ export const dialogBox =
 export const adminNav: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/admin", label: "Overview", icon: LayoutDashboard },
   { to: "/admin/kyc", label: "Identity checks", icon: BadgeCheck },
+  { to: "/admin/businesses", label: "Business checks", icon: Building2 },
   { to: "/admin/disputes", label: "Disputes", icon: TriangleAlert },
   { to: "/admin/payouts", label: "Payouts", icon: Wallet },
   { to: "/admin/transactions", label: "Deals", icon: Receipt },

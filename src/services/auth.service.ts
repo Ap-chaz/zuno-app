@@ -100,6 +100,12 @@ function mockUser(overrides: Partial<User> = {}): User {
   return { ...base, avatarInitial: (base.name.trim().charAt(0) || "?").toUpperCase() };
 }
 
+/** In the demo, seller@… signs in as a checked seller and business@… as a verified business. */
+function demoSeller(id: string): Partial<User> {
+  const tier = { seller: 1, business: 2 }[id.toLowerCase().split("@")[0]];
+  return tier ? { role: "seller", kycStatus: "verified", sellerTier: tier } : {};
+}
+
 function buildMockUser(overrides: Partial<User> = {}): User {
   return {
     id: "usr_demo_001",
@@ -218,6 +224,7 @@ export const authService = {
             phone: id.includes("@") ? "" : id,
             name: nameFromIdentifier(input.identifier),
             role: "buyer",
+            ...demoSeller(id),
           }),
         token: `mock-token-${Date.now()}`,
       };

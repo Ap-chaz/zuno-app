@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Search } from "lucide-react";
 import { inputClass } from "@/components/zuno/dash/ui";
 import { useSeller, useSellerPicker } from "@/hooks/queries/useSellers";
+import { useDebounced } from "@/hooks/useDebounced";
 import type { Seller } from "@/types/models";
 
 /**
  * Search-as-you-type seller picker for the New Escrow form.
- * Shows at most 10 matches at a time, so it keeps working with thousands of
- * sellers. Lists every active, phone-verified seller (not only the verified
- * directory); verified ones carry a tick. Works with a preset seller id
+ * Shows verified businesses first. Other sellers appear once two letters of
+ * their name are typed. At most 10 at a time. Works with a preset seller id
  * (from /app/new-escrow?seller=...).
  */
 export function SellerPicker({
@@ -19,17 +19,11 @@ export function SellerPicker({
   onChange: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
+  const debounced = useDebounced(query.trim());
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [chosen, setChosen] = useState<Seller | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-
-  // Wait for a short pause in typing before asking the API.
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 250);
-    return () => clearTimeout(t);
-  }, [query]);
 
   // Close the list when the person taps outside it.
   useEffect(() => {
@@ -63,7 +57,6 @@ export function SellerPicker({
     setChosen(s);
     onChange(s.id);
     setQuery("");
-    setDebounced("");
     setOpen(false);
   };
 
@@ -94,7 +87,7 @@ export function SellerPicker({
             <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
               {selected.name}
               {selected.verified ? (
-                <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified" />
+                <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified business" />
               ) : null}
             </span>
           </>
@@ -153,7 +146,7 @@ export function SellerPicker({
         >
           {list.length === 0 && !isFetching && (
             <li className="px-3 py-3 text-[14px] text-muted-foreground">
-              {debounced ? `No seller found for “${debounced}”.` : "No sellers available yet."}
+              {debounced ? `No seller found for “${debounced}”.` : "Type the seller's name."}
             </li>
           )}
           {list.map((s, i) => (
@@ -173,11 +166,12 @@ export function SellerPicker({
                 <p className="truncate text-[15px] font-semibold">
                   {s.name}
                   {s.verified ? (
-                    <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified" />
+                    <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified business" />
                   ) : null}
                 </p>
                 <p className="truncate text-[13px] text-muted-foreground">
-                  {s.deals} completed {s.deals === 1 ? "deal" : "deals"}
+                  {s.verified ? "Verified business, " : s.idChecked ? "ID checked, " : ""}
+                  {s.deals} {s.deals === 1 ? "deal" : "deals"} done
                 </p>
               </div>
             </li>

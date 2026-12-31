@@ -69,6 +69,8 @@ export interface Seller {
   verified: boolean;
   /** Finer-grained status than `verified` — drives the display gate and admin queue. */
   verificationTier?: SellerVerificationTier;
+  /** Their own ID is approved, but nobody has checked a business. */
+  idChecked?: boolean;
   /** Count of unresolved/upheld disputes against this seller. */
   disputeCount?: number;
   deals: number;

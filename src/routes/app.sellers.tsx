@@ -5,6 +5,7 @@ import { Initials, Page, Pills, SearchBox } from "@/components/zuno/dash/ui";
 import { VerificationBadge } from "@/components/zuno/VerificationBadge";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { useSellerSearch } from "@/hooks/queries/useSellers";
+import { useDebounced } from "@/hooks/useDebounced";
 import { SELLER_CATEGORIES } from "@/services/sellers.service";
 import { isEligibleForDisplay } from "@/lib/seller-eligibility";
 
@@ -14,16 +15,23 @@ export const Route = createFileRoute("/app/sellers")({
 });
 
 function Sellers() {
-  const [cat, setCat] = useState("All");
+  const [cat, setCat] = useState<(typeof SELLER_CATEGORIES)[number]>("All");
   const [query, setQuery] = useState("");
-  const { data: searchResults, isLoading, isError, refetch } = useSellerSearch(query, cat);
+  const { data: searchResults, isLoading, isError, refetch } = useSellerSearch(
+    useDebounced(query.trim()),
+    cat,
+  );
   const filtered = searchResults?.filter(isEligibleForDisplay);
 
   return (
-    <Page title="Sellers">
+    <Page title="Verified Sellers">
+      <p className="-mt-3 mb-5 max-w-[60ch] text-[14px] text-muted-foreground">
+        Businesses whose registration and KRA PIN we checked. Buying from someone else? Search their
+        name when you start a deal.
+      </p>
       <div className="space-y-4">
         <SearchBox
-          label="Search by name or product"
+          label="Search by name or @handle"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -37,8 +45,12 @@ function Sellers() {
         ) : !filtered?.length ? (
           <EmptyState
             icon={Store}
-            title="No sellers found"
-            description="Try another name or category."
+            title="No businesses found"
+            description={
+              query || cat !== "All"
+                ? "Try another name or category."
+                : "Verified businesses will appear here."
+            }
           />
         ) : (
           <ul>
@@ -56,7 +68,7 @@ function Sellers() {
                       <VerificationBadge seller={s} />
                     </span>
                     <span className="block truncate text-[13px] text-muted-foreground">
-                      {s.tagline || s.category}
+                      {[s.category, s.location].filter(Boolean).join(", ") || s.tagline}
                     </span>
                   </span>
                   <span className="whitespace-nowrap text-right">

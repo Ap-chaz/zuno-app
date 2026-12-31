@@ -40,6 +40,7 @@ const initials = (name: string) =>
     .join("");
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const LEVELS = ["Not verified", "ID checked", "Business"];
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function AdminUsers({ role, title }: { role: "buyer" | "seller"; title: string }) {
@@ -90,7 +91,7 @@ export function AdminUsers({ role, title }: { role: "buyer" | "seller"; title: s
                     <span className="shrink-0 text-right text-[13px] leading-snug text-muted-foreground">
                       {u.role === "seller" && (
                         <span className="block">
-                          {u.verified ? `Tier ${u.tier}` : "Not verified"}
+                          {LEVELS[u.tier] ?? LEVELS[0]}
                         </span>
                       )}
                       <span className="block">{count(u.dealCount, "deal")}</span>
@@ -129,6 +130,8 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
   const setListing = useSetListing();
   const setRole = useSetRole();
   const name = nameOf(u);
+  const business = u.role === "seller" && u.tier >= 2;
+  const listed = business && u.verified;
   // The box closes before the answer comes back, so these use promises, not per-call callbacks.
   const finish = (work: Promise<unknown>, done: string) =>
     void work.then(
@@ -142,7 +145,10 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
   if (u.email) rows.push(["Email", u.email]);
   if (u.businessName) rows.push(["Owner", u.name]);
   if (u.role === "seller")
-    rows.push(["Level", `Tier ${u.tier}`], ["In the seller list", u.verified ? "Yes" : "No"]);
+    rows.push(
+      ["Level", LEVELS[u.tier] ?? LEVELS[0]],
+      ["On Verified Sellers", listed ? "Yes" : "No"],
+    );
   rows.push(
     ["Identity check", u.verificationStatus.toLowerCase().replace(/_/g, " ")],
     ["Deals", String(u.dealCount)],
@@ -175,8 +181,8 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
     onAsk({
       title: u.verified ? `Hide ${name}?` : `Show ${name} to buyers?`,
       text: u.verified
-        ? "Buyers will no longer see them in the list of verified sellers."
-        : "Buyers will see them in the list of sellers. This only works once their identity check is approved.",
+        ? "They come off Verified Sellers but keep the business dashboard. Buyers can still find them by name."
+        : "They go back on Verified Sellers.",
       confirm: u.verified ? "Hide" : "Show",
       run: () =>
         finish(
@@ -186,9 +192,9 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
     });
   const askTier = () =>
     onAsk({
-      title: `Move ${name} to Tier 2?`,
-      text: "Tier 2 raises their limit to KES 1,000,000 a deal.",
-      confirm: "Move to Tier 2",
+      title: `Make ${name} a verified business?`,
+      text: "They get the business dashboard, a place on Verified Sellers, and deals up to KES 1,000,000.",
+      confirm: "Make business",
       fields: [
         {
           name: "notes",
@@ -202,7 +208,22 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
       run: (v) =>
         finish(
           setTier.mutateAsync({ id: u.id, tier: 2, notes: v.notes.trim() }),
-          `${name} is now Tier 2.`,
+          `${name} is now a verified business.`,
+        ),
+    });
+  const askTakeBack = () =>
+    onAsk({
+      title: `Take back ${name}'s business level?`,
+      text: "They lose the business dashboard and their place on Verified Sellers. Deals already running carry on.",
+      confirm: "Take it back",
+      danger: true,
+      fields: [{ name: "notes", label: "Reason", hint: "They will see this.", multiline: true }],
+      check: (v) =>
+        v.notes.trim().length < 10 ? "Write a reason of at least 10 characters." : undefined,
+      run: (v) =>
+        finish(
+          setTier.mutateAsync({ id: u.id, tier: 1, notes: v.notes.trim() }),
+          `${name} is no longer a verified business.`,
         ),
     });
   const askRole = () => {
@@ -233,14 +254,19 @@ function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) 
         <Lines rows={rows} />
       </div>
       <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-        {u.role === "seller" && (
-          <button type="button" onClick={askListing} className={wideSoft}>
-            {u.verified ? "Hide from sellers" : "Show to buyers"}
-          </button>
+        {business && (
+          <>
+            <button type="button" onClick={askListing} className={wideSoft}>
+              {listed ? "Hide from buyers" : "Show to buyers"}
+            </button>
+            <button type="button" onClick={askTakeBack} className={wideSoft}>
+              Take back business
+            </button>
+          </>
         )}
         {u.role === "seller" && u.tier === 1 && (
           <button type="button" onClick={askTier} className={wideSoft}>
-            Move to Tier 2
+            Make business
           </button>
         )}
         <button type="button" onClick={askRole} className={wideSoft}>

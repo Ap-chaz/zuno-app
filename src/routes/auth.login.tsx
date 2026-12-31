@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,6 +14,8 @@ import { authService } from "@/services/auth.service";
 import { useAuth } from "@/hooks/useAuth";
 import { hasRegisteredBiometric, verifyBiometric } from "@/lib/webauthn";
 
+const link = "font-medium text-foreground underline underline-offset-4 hover:opacity-70";
+
 type LoginSearch = { redirect?: string };
 
 const loginSchema = z.object({
@@ -23,7 +25,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export const Route = createFileRoute("/auth/login")({
-  head: () => ({ meta: [{ title: "Log in — ZUNO" }] }),
+  head: () => ({ meta: [{ title: "Sign in — ZUNO" }] }),
   validateSearch: (s: Record<string, unknown>): LoginSearch => ({
     redirect: typeof s.redirect === "string" ? s.redirect : undefined,
   }),
@@ -37,6 +39,10 @@ function Login() {
   const { login, restoreSession } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [isVerifyingBiometric, setIsVerifyingBiometric] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  // Only on a device where it was set up in Settings. Read after loading: the server can't know.
+  const [canUseBiometrics, setCanUseBiometrics] = useState(false);
+  useEffect(() => setCanUseBiometrics(hasRegisteredBiometric()), []);
   const {
     register,
     handleSubmit,
@@ -59,6 +65,7 @@ function Login() {
   };
 
   const onSubmit = async (values: LoginForm) => {
+    setProblem(undefined);
     try {
       await login({ identifier: values.identifier, password: values.password });
       routeAfterLogin();
@@ -81,17 +88,17 @@ function Login() {
         navigate({ to: "/auth/verify" });
         return;
       }
-      toast.error(
-        err instanceof Error ? err.message : "Couldn't log in. Check your details and try again.",
+      setProblem(
+        err instanceof ApiError && err.status === 401
+          ? "That phone number, email or password isn't right."
+          : err instanceof Error
+            ? err.message
+            : "Couldn't sign you in. Check your details and try again.",
       );
     }
   };
 
   const handleBiometrics = async () => {
-    if (!hasRegisteredBiometric()) {
-      toast.info("Set up biometric login from Settings after you log in with your password first.");
-      return;
-    }
     setIsVerifyingBiometric(true);
     try {
       const verified = await verifyBiometric();
@@ -101,7 +108,7 @@ function Login() {
       }
       const restored = restoreSession();
       if (!restored) {
-        toast.error("No saved session on this device — please log in with your password.");
+        toast.error("Nothing is saved on this device. Sign in with your password.");
         return;
       }
       // The saved sign-in may have run out, or been ended by a new password.
@@ -110,7 +117,7 @@ function Login() {
         .catch((e) => !(e instanceof ApiError && e.status === 401));
       if (!stillValid) {
         authService.clearBiometricSession();
-        toast.error("Your saved sign-in has ended. Log in with your password.");
+        toast.error("Your saved sign-in has ended. Sign in with your password.");
         return;
       }
       routeAfterLogin();
@@ -122,74 +129,87 @@ function Login() {
   };
 
   return (
-    <AuthShell title="Welcome back" back="/" photo={photo} photoPosition="60% 30%">
-      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col">
+    <AuthShell
+      title="Welcome back"
+      intro={
+        <>
+          New to ZUNO?{" "}
+          <Link to="/auth/signup" className={link}>
+            Create an account
+          </Link>
+        </>
+      }
+      back="/"
+      photo={photo}
+      photoPosition="60% 30%"
+    >
+      <form
+        method="post"
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className="flex flex-col gap-4"
+      >
         {redirect?.startsWith("/app/new-escrow") && (
-          <div className="mb-6 rounded-[14px] bg-surface-2 p-4 text-[15px] text-muted-foreground">
-            Log in with your <span className="font-semibold text-foreground">Buyer account</span> to
-            continue creating the Protected Deal.
-          </div>
+          <p className="rounded-[12px] bg-surface-2 px-3.5 py-3 text-[14px] text-muted-foreground">
+            Sign in with your <span className="font-medium text-foreground">buyer account</span> to
+            carry on with your deal.
+          </p>
         )}
         <TextField
           label="Phone number or email"
           autoComplete="username"
+          autoCapitalize="none"
           error={errors.identifier?.message}
           {...register("identifier")}
         />
-        <div className="h-4" />
         <TextField
           label="Password"
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           error={errors.password?.message}
+          aside={
+            <Link to="/auth/forgot" className={link}>
+              Forgot password?
+            </Link>
+          }
           trailing={
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="text-muted-foreground"
+              className="-mr-1.5 grid h-9 w-9 place-items-center text-muted-foreground hover:text-foreground"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           }
           {...register("password")}
         />
-        <Link
-          to="/auth/forgot"
-          className="mb-6 mt-2 self-end py-1 text-[14px] font-medium text-foreground underline underline-offset-4 hover:opacity-70"
-        >
-          Forgot password?
-        </Link>
-
-        <SubmitButton busy={isSubmitting}>Sign in</SubmitButton>
-
-        <div className="my-5 flex items-center gap-3 text-[14px] text-muted-foreground">
-          <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleBiometrics}
-          disabled={isVerifyingBiometric}
-          className="flex h-12 items-center justify-center gap-2 rounded-full border border-border text-[15px] font-medium transition-colors hover:bg-surface-2 disabled:opacity-60"
-        >
-          {isVerifyingBiometric ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
-          ) : (
-            <Fingerprint className="h-5 w-5" />
-          )}
-          Use fingerprint or face
-        </button>
-
-        <p className="mt-7 text-center text-[14px] text-muted-foreground">
-          New to ZUNO?{" "}
-          <Link
-            to="/auth/signup"
-            className="font-medium text-foreground underline underline-offset-4 hover:opacity-70"
+        {problem && (
+          <p
+            role="alert"
+            className="rounded-[12px] bg-destructive/10 px-3.5 py-3 text-[14px] text-destructive"
           >
-            Create an account
-          </Link>
-        </p>
+            {problem}
+          </p>
+        )}
+        <div className="mt-2 flex flex-col gap-2.5">
+          <SubmitButton busy={isSubmitting}>Sign in</SubmitButton>
+          {canUseBiometrics && (
+            <button
+              type="button"
+              onClick={handleBiometrics}
+              disabled={isVerifyingBiometric}
+              className="flex h-12 items-center justify-center gap-2 rounded-full border border-foreground/20 text-[15px] font-medium transition-colors hover:border-foreground/50 disabled:opacity-60"
+            >
+              {isVerifyingBiometric ? (
+                <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden />
+              ) : (
+                <Fingerprint className="h-[18px] w-[18px]" aria-hidden />
+              )}
+              Use fingerprint or face
+            </button>
+          )}
+        </div>
       </form>
     </AuthShell>
   );

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   BadgeCheck,
+  ChartNoAxesColumn,
   CircleHelp,
   Clock,
   Ellipsis,
@@ -8,6 +9,7 @@ import {
   Package,
   ShieldCheck,
   Smartphone,
+  Store,
   TriangleAlert,
   Truck,
   Users,
@@ -33,17 +35,20 @@ import {
   sellerShare,
   statusWords,
 } from "@/components/zuno/dash/deals";
+import { Takings, TopProducts } from "@/components/zuno/business/Takings";
 import { SellerKycBanner, SellerKycWelcome } from "@/components/zuno/SellerKyc";
+import { useBusiness, useBusinessOverview } from "@/hooks/queries/useBusiness";
 import { useContracts } from "@/hooks/queries/useContracts";
 import { useDisputes } from "@/hooks/queries/useDisputes";
 import { useTransactions } from "@/hooks/queries/useTransactions";
+import { useAuth } from "@/hooks/useAuth";
 import { useHideBalances } from "@/hooks/useHideBalances";
 import { useLanguage } from "@/hooks/useLanguage";
-import { displayDate, formatDateNairobi, parseAnyDate } from "@/lib/api/mappers";
+import { displayDate, formatDateNairobi } from "@/lib/api/mappers";
 import { useSellerTier } from "@/lib/seller-business-verification";
 import type { Contract } from "@/services/contracts.service";
 import { formatCurrency } from "@/services/transactions.service";
-import type { Dispute, SellerVerificationTier, Transaction } from "@/types/models";
+import type { Dispute, Transaction } from "@/types/models";
 
 export const Route = createFileRoute("/seller/")({
   head: () => ({ meta: [{ title: "Seller Dashboard — ZUNO" }] }),
@@ -107,7 +112,7 @@ function sellerCards(
 }
 
 function SellerHome() {
-  const tier = useSellerTier();
+  const isBusiness = useSellerTier() === "verified";
   const { mask } = useHideBalances();
   const { t } = useLanguage();
   const { data, isLoading, isError, refetch } = useTransactions();
@@ -129,6 +134,7 @@ function SellerHome() {
   return (
     <DashPage>
       <DashHeader side="seller" />
+      {isBusiness && <BusinessName />}
       <SellerKycBanner />
       <SellerKycWelcome />
 
@@ -140,11 +146,21 @@ function SellerHome() {
           { icon: Truck, label: t("quick_ship"), to: "/seller/deliveries" },
           { icon: Inbox, label: t("quick_requests"), to: "/seller/contracts" },
           { icon: Wallet, label: t("quick_payouts"), to: "/seller/transactions" },
-          { icon: TriangleAlert, label: t("quick_report"), to: "/seller/disputes" },
-          { icon: Users, label: t("quick_customers"), to: "/seller/customers" },
-          { icon: BadgeCheck, label: t("quick_level"), to: "/seller/verification" },
-          { icon: ShieldCheck, label: t("quick_safepay"), to: "/seller/safepay" },
-          { icon: CircleHelp, label: t("quick_help"), to: "/seller/help" },
+          ...(isBusiness
+            ? [
+                { icon: ChartNoAxesColumn, label: t("nav_sales"), to: "/seller/sales" },
+                { icon: Users, label: t("quick_customers"), to: "/seller/customers" },
+                { icon: Store, label: t("nav_business"), to: "/seller/business" },
+                { icon: TriangleAlert, label: t("quick_report"), to: "/seller/disputes" },
+                { icon: CircleHelp, label: t("quick_help"), to: "/seller/help" },
+              ]
+            : [
+                { icon: TriangleAlert, label: t("quick_report"), to: "/seller/disputes" },
+                { icon: Users, label: t("quick_customers"), to: "/seller/customers" },
+                { icon: BadgeCheck, label: t("quick_level"), to: "/seller/verification" },
+                { icon: ShieldCheck, label: t("quick_safepay"), to: "/seller/safepay" },
+                { icon: CircleHelp, label: t("quick_help"), to: "/seller/help" },
+              ]),
         ]}
       />
 
@@ -185,9 +201,7 @@ function SellerHome() {
         ]}
       />
 
-      {tier === "verified" && finished.length > 0 && (
-        <SalesByDay deals={finished} share={share} mask={mask} />
-      )}
+      {isBusiness && <BusinessSales />}
 
       <Section
         title={t("home_your_deals")}
@@ -227,68 +241,53 @@ function SellerHome() {
         )}
       </Section>
 
-      <BusinessNote tier={tier} />
+      {!isBusiness && <BusinessNote />}
     </DashPage>
   );
 }
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-/** Verified business sellers only: what each day of the week has brought in so far. */
-function SalesByDay({
-  deals,
-  share,
-  mask,
-}: {
-  deals: Transaction[];
-  share: (t: Transaction) => number;
-  mask: (text: string) => string;
-}) {
-  const totals = DAYS.map((_, i) =>
-    sum(
-      deals.filter((d) => (parseAnyDate(d.date).getDay() + 6) % 7 === i),
-      share,
-    ),
-  );
-  const max = Math.max(1, ...totals);
+function BusinessName() {
+  const { user } = useAuth();
+  const { data } = useBusiness();
   return (
-    <Section title="Sales by day of the week">
-      <ul className="grid h-52 grid-cols-7 gap-2 rounded-[16px] bg-surface-2 p-5 sm:gap-4">
-        {totals.map((n, i) => (
-          <li
-            key={DAYS[i]}
-            title={mask(formatCurrency(n))}
-            className="flex min-w-0 flex-col justify-end gap-2 text-center text-[12px] text-muted-foreground"
-          >
-            <span className="sr-only">{mask(formatCurrency(n))}</span>
-            <span
-              aria-hidden
-              className={
-                "mx-auto w-full max-w-10 rounded-t-[4px] " + (n ? "bg-primary" : "bg-foreground/15")
-              }
-              style={{ height: n ? `${Math.max(4, (n / max) * 80)}%` : "2px" }}
-            />
-            {DAYS[i]}
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <p className="mt-6 flex items-center gap-1.5 text-[17px] font-semibold leading-tight tracking-[-0.02em] lg:mt-8">
+      <span className="truncate">{data?.business.name || user?.name}</span>
+      <BadgeCheck className="h-5 w-5 shrink-0 text-gold" aria-label="Verified business" />
+    </p>
   );
 }
 
-function BusinessNote({ tier }: { tier: SellerVerificationTier }) {
-  if (tier === "verified") return null;
-  const note = {
-    unverified: ["Selling as a business?", "Get a badge buyers can trust."],
-    pending: ["Your business is being checked", "We'll let you know soon."],
-    flagged: ["We couldn't confirm your business", "Check your details and try again."],
-  }[tier];
+function BusinessSales() {
+  const { data } = useBusinessOverview(30);
+  return (
+    <>
+      <Section title="Last 30 days" link={{ to: "/seller/sales", label: "See sales" }}>
+        <Takings days={30} />
+      </Section>
+      {!!data?.topProducts.length && (
+        <Section title="What sells best">
+          <TopProducts data={{ ...data, topProducts: data.topProducts.slice(0, 3) }} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+function BusinessNote() {
+  const { data } = useBusiness();
+  if (!data) return null;
+  const [label, title, cta] =
+    data.status === "SUBMITTED"
+      ? ["Your business is being checked", "We'll let you know soon."]
+      : data.status === "REJECTED" || data.status === "REMOVED"
+        ? ["Your business isn't verified", "See why and send it again.", "Fix details"]
+        : ["Selling as a business?", "Get a badge buyers can trust.", "Verify business"];
   return (
     <Banner
       photo={blurParcel}
-      label={note[0]}
-      title={note[1]}
-      cta={tier === "pending" ? undefined : tier === "flagged" ? "Fix details" : "Verify business"}
+      label={label}
+      title={title}
+      cta={cta}
       to="/seller/verification"
     />
   );

@@ -88,12 +88,14 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
   hint?: string;
   trailing?: ReactNode;
+  /** A small link on the label's line, such as "Forgot password?". */
+  aside?: ReactNode;
 }
 
 /** A labelled input. Works with react-hook-form's register(). */
-export function TextField({ label, error, hint, trailing, ...input }: TextFieldProps) {
+export function TextField({ label, error, hint, trailing, aside, ...input }: TextFieldProps) {
   return (
-    <div>
+    <div className="relative">
       <label className="block">
         <span className="mb-1.5 block text-[14px] font-medium">{label}</span>
         <span className={inputBox(Boolean(error))}>
@@ -105,6 +107,7 @@ export function TextField({ label, error, hint, trailing, ...input }: TextFieldP
           {trailing}
         </span>
       </label>
+      {aside && <div className="absolute right-0 top-0 text-[14px] leading-[1.5]">{aside}</div>}
       {error ? (
         <p role="alert" className="mt-1.5 text-[13px] text-destructive">
           {error}

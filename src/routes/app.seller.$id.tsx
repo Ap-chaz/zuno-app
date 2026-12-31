@@ -106,9 +106,11 @@ function SellerProfile() {
                 <MapPin className="h-4 w-4" aria-hidden /> {seller.location}
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5">
-              <TagIcon className="h-4 w-4" aria-hidden /> {seller.category}
-            </span>
+            {seller.category && (
+              <span className="inline-flex items-center gap-1.5">
+                <TagIcon className="h-4 w-4" aria-hidden /> {seller.category}
+              </span>
+            )}
           </div>
           {seller.description && (
             <p className="mt-5 max-w-[60ch] text-[15px] leading-relaxed">{seller.description}</p>
@@ -134,7 +136,7 @@ function SellerProfile() {
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`${seller.name} on ${l.label} (opens in a new tab)`}
-                        className="inline-flex min-h-10 items-center gap-2 rounded-full bg-surface-2 px-4 text-[14px] font-semibold transition-opacity hover:opacity-75"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-[14px] font-semibold transition-opacity hover:opacity-75"
                       >
                         <l.icon className="h-4 w-4" aria-hidden="true" /> {l.label}
                       </a>

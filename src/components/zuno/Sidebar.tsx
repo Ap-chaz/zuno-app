@@ -1,8 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Code, HelpCircle, Settings } from "lucide-react";
+import { Code, HelpCircle, Settings, Store } from "lucide-react";
 import { buyerNavItems, sellerNavItems } from "@/components/zuno/nav-items";
 import { Logo } from "@/components/zuno/Logo";
 import { useLanguage } from "@/hooks/useLanguage";
+import { useSellerTier } from "@/lib/seller-business-verification";
 
 const linkBase =
   "flex min-w-0 items-center gap-4 rounded-full px-3 py-3 text-[15px] transition-colors";
@@ -19,10 +20,14 @@ const linkIdle = "text-muted-foreground hover:text-foreground";
 export function Sidebar({ variant = "buyer" }: { variant?: "buyer" | "seller" }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { t } = useLanguage();
-  const items = variant === "seller" ? sellerNavItems : buyerNavItems;
+  const business = useSellerTier() === "verified" && variant === "seller";
+  const items = (variant === "seller" ? sellerNavItems : buyerNavItems).filter(
+    (item) => business || !item.business,
+  );
   const root = variant === "seller" ? "/seller" : "/app";
 
   const secondary = [
+    ...(business ? [{ to: "/seller/business", label: t("nav_business"), icon: Store }] : []),
     ...(variant === "seller"
       ? [{ to: "/seller/developers", label: t("nav_developers"), icon: Code }]
       : []),
@@ -36,7 +41,9 @@ export function Sidebar({ variant = "buyer" }: { variant?: "buyer" | "seller" })
         <div className="flex items-center gap-2 px-3">
           <Logo />
           {variant === "seller" && (
-            <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] font-semibold">Seller</span>
+            <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] font-semibold">
+              {business ? "Business" : "Seller"}
+            </span>
           )}
         </div>
 

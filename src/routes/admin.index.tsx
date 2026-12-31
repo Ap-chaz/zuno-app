@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   BadgeCheck,
+  Building2,
   Check,
   LifeBuoy,
-  Megaphone,
   Receipt,
   Store,
   TriangleAlert,
@@ -75,6 +75,15 @@ function AdminHome() {
       line: `${people(m.pendingKyc)} waiting`,
       to: "/admin/kyc",
     });
+  if (m?.pendingBusinesses)
+    todo.push({
+      id: "businesses",
+      icon: Building2,
+      tone: "gold",
+      title: "Business checks",
+      line: `${m.pendingBusinesses} waiting`,
+      to: "/admin/businesses",
+    });
   if (tickets.length)
     todo.push({
       id: "support",
@@ -95,11 +104,11 @@ function AdminHome() {
           { icon: BadgeCheck, label: "Identity checks", to: "/admin/kyc" },
           { icon: TriangleAlert, label: "Disputes", to: "/admin/disputes" },
           { icon: Wallet, label: "Payouts", to: "/admin/payouts" },
+          { icon: Building2, label: "Business checks", to: "/admin/businesses" },
           { icon: Receipt, label: "All deals", to: "/admin/transactions" },
           { icon: Users, label: "Buyers", to: "/admin/buyers" },
           { icon: Store, label: "Sellers", to: "/admin/seller-accounts" },
           { icon: LifeBuoy, label: "Support", to: "/admin/support" },
-          { icon: Megaphone, label: "Announce", to: "/admin/notifications" },
         ]}
       />
 
