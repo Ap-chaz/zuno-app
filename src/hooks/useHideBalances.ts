@@ -3,7 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 const KEY_PREFIX = "zuno_hide_balances:";
 const EVENT = "zuno-hide-balances-change";
-export const MASKED_AMOUNT = "Ksh ••••";
+export const MASKED_AMOUNT = "KES ••••";
 
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb);

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { TopBar } from "@/components/zuno/TopBar";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
+import { AuthShell, SubmitButton } from "@/components/site/page/AuthShell";
+import photo from "@/assets/pages/rider.webp";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { homeFor } from "@/lib/zuno-role";
 import { useAuth } from "@/hooks/useAuth";
@@ -86,63 +85,68 @@ function Verify() {
   };
 
   return (
-    <PhoneFrame>
-      <TopBar title="Verify" back="/auth/signup" />
-      <div
-        className="flex flex-1 flex-col justify-between px-6"
-        style={{ paddingTop: "clamp(16px, 4vh, 32px)", paddingBottom: "clamp(16px, 4vh, 32px)", gap: "clamp(16px, 3vh, 28px)" }}
+    <AuthShell
+      title="Enter your code"
+      intro={
+        <>
+          We sent a 6-digit code to{" "}
+          <span className="font-medium text-foreground">{email || phone || "your email"}</span>.
+        </>
+      }
+      back="/auth/signup"
+      photo={photo}
+      photoPosition="35% 50%"
+    >
+      <InputOTP
+        maxLength={OTP_LENGTH}
+        value={code}
+        onChange={(value) => {
+          setCode(value);
+          if (error) setError(null);
+        }}
+        aria-label="6-digit code"
+        containerClassName="justify-between"
       >
-        <div style={{ gap: "clamp(12px, 2vh, 20px)" }} className="flex flex-col">
-          <p className="text-xs font-bold tracking-[0.2em] text-accent">OTP VERIFICATION</p>
-          <div>
-            <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to</p>
-            <p className="mt-1 text-base font-semibold">{email || phone || "your email"}</p>
-          </div>
+        <InputOTPGroup className="w-full justify-between gap-2">
+          {Array.from({ length: OTP_LENGTH }).map((_, i) => (
+            <InputOTPSlot
+              key={i}
+              index={i}
+              className="h-16 flex-1 rounded-[14px] border border-border bg-background text-[22px] font-semibold ring-foreground first:rounded-l-[14px] last:rounded-r-[14px]"
+            />
+          ))}
+        </InputOTPGroup>
+      </InputOTP>
+      {error && (
+        <p role="alert" className="mt-3 text-[14px] text-destructive">
+          {error}
+        </p>
+      )}
 
-          <InputOTP
-            maxLength={OTP_LENGTH}
-            value={code}
-            onChange={(value) => {
-              setCode(value);
-              if (error) setError(null);
-            }}
-            containerClassName="justify-between"
-          >
-            <InputOTPGroup className="w-full justify-between gap-2">
-              {Array.from({ length: OTP_LENGTH }).map((_, i) => (
-                <InputOTPSlot
-                  key={i}
-                  index={i}
-                  className="h-[clamp(48px,8vh,56px)] flex-1 rounded-2xl border border-border bg-surface text-xl font-semibold ring-gold/40"
-                />
-              ))}
-            </InputOTPGroup>
-          </InputOTP>
-          {error && <p className="text-center text-xs text-destructive">{error}</p>}
-
-          <p className="text-center text-sm text-muted-foreground">
-            {secondsLeft > 0 ? (
-              <>
-                Resend code in <span className="font-semibold text-gold">00:{secondsLeft.toString().padStart(2, "0")}</span>
-              </>
-            ) : (
-              <button type="button" onClick={handleResend} className="font-semibold text-gold underline-offset-2 hover:underline">
-                Resend code
-              </button>
-            )}
-          </p>
-        </div>
-
-        <button
-          onClick={handleVerify}
-          disabled={isVerifying}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-gold text-base font-semibold text-gold-foreground shadow-gold transition-opacity disabled:opacity-60"
-          style={{ height: "clamp(52px, 7vh, 56px)" }}
-        >
-          {isVerifying && <Loader2 className="h-4 w-4 animate-spin" />}
+      <div className="mt-6">
+        <SubmitButton type="button" busy={isVerifying} onClick={handleVerify}>
           Verify
-        </button>
+        </SubmitButton>
       </div>
-    </PhoneFrame>
+
+      <p className="mt-6 text-center text-muted-foreground">
+        {secondsLeft > 0 ? (
+          <>
+            You can ask for a new code in{" "}
+            <span className="font-medium tabular-nums text-foreground">
+              00:{secondsLeft.toString().padStart(2, "0")}
+            </span>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={handleResend}
+            className="font-medium text-foreground underline underline-offset-4 hover:opacity-70"
+          >
+            Send a new code
+          </button>
+        )}
+      </p>
+    </AuthShell>
   );
 }

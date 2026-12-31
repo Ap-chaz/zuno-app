@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Search, Users, AlertTriangle } from "lucide-react";
-import { TopBar } from "@/components/zuno/TopBar";
+import { Users } from "lucide-react";
+import { Initials, Page, SearchBox } from "@/components/zuno/dash/ui";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { currency } from "@/lib/zuno-data";
 import { useTransactions } from "@/hooks/queries/useTransactions";
@@ -31,10 +31,18 @@ function Customers() {
         cur.transactionCount += 1;
         cur.totalSpent += value;
         if (t.status === "Disputed") cur.disputeCount += 1;
-        if (parseAnyDate(t.date) > parseAnyDate(cur.lastTransactionDate)) cur.lastTransactionDate = t.date;
+        if (parseAnyDate(t.date) > parseAnyDate(cur.lastTransactionDate))
+          cur.lastTransactionDate = t.date;
       } else {
-        byName.set(name, { name, transactionCount: 1, totalSpent: value, disputeCount: t.status === "Disputed" ? 1 : 0,
-          lastTransactionDate: t.date, suspended: false, kycStatus: "verified" });
+        byName.set(name, {
+          name,
+          transactionCount: 1,
+          totalSpent: value,
+          disputeCount: t.status === "Disputed" ? 1 : 0,
+          lastTransactionDate: t.date,
+          suspended: false,
+          kycStatus: "verified",
+        });
       }
     }
     return [...byName.values()].sort((a, b) => b.totalSpent - a.totalSpent);
@@ -49,22 +57,13 @@ function Customers() {
   }, [buyers, query]);
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <TopBar title="Customers" />
-
-      <div className="px-4 sm:px-6 pt-4">
-        <label className="flex h-12 items-center gap-3 rounded-2xl border border-border/60 bg-input px-4 focus-within:border-gold/50">
-          <Search className="h-4 w-4 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search customers"
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-        </label>
-      </div>
-
-      <div className="mt-4 px-4 sm:px-6 pb-8">
+    <Page title="Customers">
+      <SearchBox
+        label="Search customers"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <div className="mt-6">
         {isError ? (
           <ErrorState description="Couldn't load your customers." onRetry={() => refetch()} />
         ) : isLoading ? (
@@ -73,50 +72,44 @@ function Customers() {
           <EmptyState
             icon={Users}
             title={query ? "No customers found" : "No customers yet"}
-            description={query ? "Try a different name." : "Buyers who purchase from you will show up here."}
+            description={query ? "Try another name." : "People who buy from you show up here."}
           />
         ) : (
-          <ul className="space-y-2">
+          <ul>
             {filtered.map((c) => (
               <CustomerRow key={c.name} customer={c} />
             ))}
           </ul>
         )}
       </div>
-    </div>
+    </Page>
   );
 }
 
 function CustomerRow({ customer: c }: { customer: BuyerSummary }) {
-  const initials = c.name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("") || "?";
-
+  const initials =
+    c.name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join("") || "?";
   return (
-    <li className="rounded-3xl border border-border/40 bg-surface p-4">
-      <div className="flex items-center gap-3">
-        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-violet font-bold">{initials}</div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <p className="truncate font-semibold">{c.name}</p>
-            
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">{c.transactionCount}</span> order{c.transactionCount === 1 ? "" : "s"} · Last {displayDate(c.lastTransactionDate)}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="text-sm font-bold">{currency(c.totalSpent)}</p>
-        </div>
-      </div>
-      {c.disputeCount > 0 && (
-        <p className="mt-2 flex items-center gap-1 text-xs text-destructive">
-          <AlertTriangle className="h-3 w-3" /> {c.disputeCount} disputed order{c.disputeCount === 1 ? "" : "s"}
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 py-4 sm:gap-4">
+      <Initials>{initials}</Initials>
+      <div className="min-w-0">
+        <p className="truncate text-[15px] font-semibold">{c.name}</p>
+        <p className="text-[13px] leading-snug text-muted-foreground">
+          {c.transactionCount} {c.transactionCount === 1 ? "order" : "orders"}
+          {c.disputeCount > 0 && (
+            <span className="text-destructive">, {c.disputeCount} with a problem</span>
+          )}
         </p>
-      )}
+      </div>
+      <div className="whitespace-nowrap text-right">
+        <p className="text-[15px] font-semibold tabular-nums">{currency(c.totalSpent)}</p>
+        <p className="text-[13px] text-muted-foreground">{displayDate(c.lastTransactionDate)}</p>
+      </div>
     </li>
   );
 }

@@ -74,6 +74,7 @@
 
 :root {
   --radius: 0.875rem;
+  --room-navy: oklch(0.16 0.035 265); /* fixed dark rooms on the light-only marketing site */
 
   /* ZUNO brand — synced to exact app oklch tokens (source of truth: zuno-fronted-test) */
   --background: oklch(0.985 0.005 250);
@@ -211,12 +212,8 @@
      root size on large screens shrinks the whole app UI proportionally.
      Scoped with :has() so the marketing site keeps its normal size. */
   @media (min-width: 1024px) {
-    html:has([data-app-shell]) { font-size: 87.5%; } /* 14px */
+    html:has([data-app-shell]) { font-size: 93.75%; } /* 15px */
   }
-  @media (min-width: 1536px) {
-    html:has([data-app-shell]) { font-size: 93.75%; } /* 15px on very large screens */
-  }
-
   /* Never let a stray wide child create a page-level horizontal scrollbar
      (clip, unlike hidden, doesn't break position: sticky). */
   html,
@@ -344,6 +341,42 @@
   letter-spacing: -0.015em;
   font-weight: 600;
 }
+/* Marketing type: size carries authority, not weight (DESIGN.md). */
+@utility text-editorial-xl {
+  font-size: clamp(2.5rem, 1.3rem + 5.2vw, 5.5rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  word-spacing: 0.06em;
+  font-weight: 400;
+}
+@utility text-editorial-lg {
+  font-size: clamp(2.25rem, 1.5rem + 3.1vw, 4rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  word-spacing: 0.06em;
+  font-weight: 400;
+}
+@utility text-editorial-md {
+  font-size: clamp(1.625rem, 1.35rem + 1.2vw, 2.375rem);
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  word-spacing: 0.06em;
+  font-weight: 400;
+}
+@utility text-editorial-sm {
+  font-size: 1.375rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 500;
+}
+@utility label-mono {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
 @utility text-body-lg { font-size: 1.125rem; line-height: 1.6; }
 
 /* =========================================================
@@ -401,6 +434,191 @@
 .marquee-mask {
   mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
   -webkit-mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+}
+
+/* Marketing site look — rules in DESIGN.md. Scoped, so the app is unaffected. */
+.zuno-site {
+  --background: oklch(1 0 0);
+  --foreground: var(--room-navy);
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.968 0.008 80);
+  --border: oklch(0.9 0.01 80);
+  --primary: oklch(0.82 0.16 78);
+}
+
+/* Signed-in pages share the website's white, sand and navy look. Set on the page
+   rather than the shell, so pop-ups drawn outside it match too. */
+html:not(.dark):has([data-app-shell]) {
+  --background: oklch(1 0 0);
+  --foreground: var(--room-navy);
+  --surface-2: oklch(0.968 0.008 80);
+  --border: oklch(0.9 0.01 80);
+  --input: var(--surface-2);
+  --muted: var(--surface-2);
+  --secondary: var(--surface-2);
+  --primary: oklch(0.82 0.16 78);
+}
+html:not(.dark) [data-app-shell] .text-gold { color: var(--gold-text); }
+html:has([data-app-shell]) {
+  --gradient-gold: linear-gradient(var(--primary), var(--primary));
+  --gradient-card: linear-gradient(var(--surface-2), var(--surface-2));
+  --shadow-gold: none;
+  --shadow-card: none;
+}
+
+/* Option B */
+/* Public pages use one typeface, Plus Jakarta Sans, and one heading weight.
+   Figures keep even widths, so prices and times still line up. */
+.zuno-public { word-spacing: 0.07em; }
+.zuno-public .font-mono { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.zuno-public .text-display-xl { font-weight: 600; }
+.zuno-b h1, .zuno-b h2, .zuno-b h3 { font-weight: 600; text-wrap: balance; }
+.zuno-b p { text-wrap: pretty; }
+.b-wrap { width: 100%; max-width: 1440px; margin-inline: auto; padding-inline: 1.5rem; }
+@media (min-width: 64rem) { .b-wrap { padding-inline: 3.25rem; } }
+.b-h2 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem); line-height: 1.1; letter-spacing: -0.035em; word-spacing: 0.05em; }
+.b-h3 { font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2.125rem); line-height: 1.18; letter-spacing: -0.03em; word-spacing: 0.05em; }
+/* Inner public pages */
+.p-title { font-size: clamp(2.5rem, 1.7rem + 3.1vw, 4.5rem); line-height: 1.05; letter-spacing: -0.04em; word-spacing: 0.05em; }
+.p-faq > summary::-webkit-details-marker { display: none; }
+.p-faq-mark { transition: transform 250ms var(--ease-emphasis); }
+.p-faq[open] .p-faq-mark { transform: rotate(45deg); }
+.p-prose { color: var(--color-muted-foreground); font-size: 1.0625rem; line-height: 1.7; }
+.p-prose > h2 { color: var(--foreground); font-size: 1.375rem; line-height: 1.3; letter-spacing: -0.015em; margin: 2.75rem 0 0.75rem; scroll-margin-top: 6rem; }
+.p-prose > h2:first-child { margin-top: 0; }
+.p-prose > p, .p-prose > ul { margin-bottom: 1.25rem; }
+.p-prose > ul { list-style: disc; padding-left: 1.25rem; }
+.p-prose li { margin-bottom: 0.5rem; }
+.p-prose a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.b-btn { display: inline-flex; align-items: center; height: 3.25rem; padding-inline: 1.5rem; border-radius: 14px; font-weight: 600; transition: opacity 200ms; }
+.b-btn:hover { opacity: 0.85; }
+.b-film-wrap { width: min(100% - 3.5rem, 62rem); margin-inline: auto; }
+@media (min-width: 40rem) { .b-film-wrap { width: min(100% - 6rem, 62rem); } }
+.b-film-title { font-size: clamp(2.25rem, 1.5rem + 2.7vw, 3.75rem); line-height: 1.06; letter-spacing: -0.04em; word-spacing: 0.05em; }
+@media (max-width: 39.99rem) { .b-film-title { font-size: min(2.25rem, 8.5vw); } }
+.b-pill { border-radius: 999px; background: oklch(1 0 0 / 0.16); backdrop-filter: blur(22px); }
+.nav-pill { border-radius: 999px; background: var(--nav-pill); backdrop-filter: blur(22px); transition: background-color 200ms; }
+.nav-on-dark { --nav-pill: oklch(1 0 0 / 0.16); --foreground: oklch(1 0 0); --muted-foreground: oklch(1 0 0 / 0.85); --background: var(--room-navy); }
+.nav-on-light { --nav-pill: oklch(0.95 0.008 80 / 0.88); }
+.b-film-tone { background: linear-gradient(180deg, oklch(0.16 0.04 265 / 0.68), oklch(0.17 0.045 265 / 0.5) 45%, oklch(0.18 0.045 265 / 0.22) 75%, oklch(0.16 0.04 265 / 0.45)); }
+.b-line { opacity: 0; transform: translateY(0.35em); transition: opacity 350ms, transform 700ms var(--ease-emphasis); }
+.b-line[data-on="true"] { opacity: 1; transform: none; transition-delay: 200ms; }
+.b-slide { opacity: 0; transform: scale(1.05); transition: opacity 900ms, transform 7s linear; }
+.b-slide[data-on="true"] { opacity: 1; transform: scale(1); }
+.b-toast, .b-panel { animation: zuno-rise 600ms var(--ease-emphasis) both; }
+.b-progress { transform-origin: left; animation: b-progress linear both; }
+@keyframes b-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Navy opening panel on inner pages: white text, and lines that show on navy. */
+.p-room { --border: oklch(1 0 0 / 0.18); background: var(--room-navy); color: var(--foreground); }
+.p-room-tint { background: linear-gradient(100deg, oklch(0.16 0.035 265 / 0.86), oklch(0.16 0.035 265 / 0.6) 60%, oklch(0.16 0.035 265 / 0.5)); }
+
+/* Option C: full-bleed pictures, quiet type, pills, no shadows. */
+.zuno-c { --c-mist: oklch(0.968 0.008 80); }
+.c-wrap { width: 100%; padding-inline: max(1.25rem, calc((100% - 75rem) / 2)); }
+.c-display { font-size: clamp(2.375rem, 1.35rem + 5.25vw, 5.25rem); line-height: 1; letter-spacing: -0.045em; word-spacing: 0.04em; font-weight: 600; }
+.c-h1 { font-size: clamp(2.5rem, 1.5rem + 4vw, 4.75rem); line-height: 1.02; letter-spacing: -0.042em; word-spacing: 0.04em; font-weight: 600; text-wrap: balance; }
+.c-h2 { font-size: clamp(2.125rem, 1.6rem + 1.9vw, 3.125rem); line-height: 1.06; letter-spacing: -0.036em; font-weight: 600; }
+.c-h3 { font-size: clamp(1.625rem, 1.3rem + 1.3vw, 2.25rem); line-height: 1.14; letter-spacing: -0.028em; font-weight: 600; }
+.c-btn { display: inline-flex; align-items: center; justify-content: center; height: 3rem; padding-inline: 1.5rem; border-radius: 999px; font-size: 1rem; font-weight: 600; transition: opacity 200ms; }
+.c-btn:hover { opacity: 0.85; }
+.c-strip { background: linear-gradient(90deg, oklch(0.76 0.165 68), oklch(0.88 0.14 90)); color: var(--room-navy); }
+
+.c-hero { --p: 0; --pw: max(26vw, 45svh); --top: 31svh; --photo: 106%; position: relative; height: 230svh; }
+.c-hero-stage { position: sticky; top: 0; height: 100svh; min-height: 38rem; overflow: hidden; }
+.c-hero-picture {
+  --x: calc((50% - var(--pw) / 2) * var(--p));
+  position: absolute; inset: 0; background: var(--room-navy);
+  clip-path: inset(calc(var(--top) * var(--p)) var(--x) -4rem var(--x) round calc(3rem * var(--p)));
+}
+.c-hero-picture img { width: 100%; height: var(--photo); max-width: none; object-fit: cover; object-position: 50% 100%; }
+.c-hero-picture picture { display: contents; }
+.c-hero-copy { position: absolute; inset-inline: 0; top: 9.5rem; opacity: calc(1 - var(--p) * 3.2); transform: translateY(calc(var(--p) * -4rem)); }
+.c-hero-after { position: absolute; inset-inline: 0; top: calc(var(--top) / 2 + 2.25rem); translate: 0 -50%; opacity: calc(var(--p) * 3 - 2); transform: translateY(calc((1 - var(--p)) * 3rem)); }
+.c-phone { position: absolute; left: 50%; top: var(--top); bottom: -4rem; width: var(--pw); translate: -50% 0; padding-top: 1.75rem; border: 2px solid oklch(1 0 0 / 0.75); border-radius: 3rem; pointer-events: none; }
+@media (max-width: 63.99rem) {
+  .c-hero { --pw: min(76vw, 24rem); --top: max(45svh, 22rem); --photo: max(100%, 46rem); }
+  .c-hero-copy { top: 7rem; }
+}
+@media (max-width: 63.99rem) and (min-aspect-ratio: 2001/3000) {
+  .c-hero { --pw: min(88vw, max(24rem, 50svh)); --photo: max(125%, 58rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .c-hero { height: 100svh; min-height: 38rem; }
+  .c-hero-after { display: none; }
+}
+.c-move { opacity: 0; transform: scale(1.04); transition: opacity 600ms, transform 1200ms var(--ease-emphasis); }
+.c-move[data-on="true"] { opacity: 1; transform: none; }
+.c-rise { animation: zuno-rise 500ms var(--ease-emphasis) both; }
+.c-range { appearance: none; height: 2rem; background: transparent; cursor: pointer; }
+.c-range::-webkit-slider-runnable-track { height: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--primary) var(--fill), var(--border) var(--fill)); }
+.c-range::-moz-range-track { height: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--primary) var(--fill), var(--border) var(--fill)); }
+.c-range::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--room-navy); border: 4px solid white; outline: 1px solid var(--border); }
+.c-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--room-navy); border: 4px solid white; outline: 1px solid var(--border); }
+
+/* --- homepage: the 3D vault (chat, vault, payout). Sits on sand. --- */
+.vault3d { container-type: inline-size; width: 100%; max-width: 61rem; margin-inline: auto; color: var(--room-navy); text-align: left; }
+.vault3d-stage { position: relative; aspect-ratio: 2 / 3; touch-action: pan-y; }
+.vault3d-still, .vault3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 500ms; }
+.vault3d-still { background: var(--tall) center / 100% 100% no-repeat; }
+.vault3d-canvas, .vault3d-stage[data-live="true"] .vault3d-still { opacity: 0; }
+.vault3d-stage[data-live="true"] .vault3d-canvas { opacity: 1; }
+.vault3d-card {
+  position: absolute; left: var(--tx); top: var(--ty); transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; width: max-content; padding: 0.75rem 1.05rem; border-radius: 1.1rem;
+  font-size: clamp(0.875rem, 0.6rem + 1.4cqw, 1.1875rem); line-height: 1.3; font-weight: 500;
+  background: linear-gradient(135deg, oklch(1 0 0 / 0.86), oklch(1 0 0 / 0.62)); border: 1px solid oklch(1 0 0 / 0.85);
+  backdrop-filter: blur(9px) saturate(1.3); -webkit-backdrop-filter: blur(9px) saturate(1.3);
+  box-shadow: 0 1px 1px oklch(0.35 0.05 60 / 0.08), 0 18px 34px -12px oklch(0.35 0.05 60 / 0.34);
+}
+.vault3d-card > * { opacity: var(--lit, 1); }
+.vault3d-card small { display: block; font-size: 0.8125rem; font-weight: 500; color: oklch(0.42 0.03 265); }
+.vault3d-card strong { font-size: 1.6em; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
+.vault3d-card[data-card="confirm"] { flex-direction: row; align-items: center; gap: 0.7rem; }
+.vault3d-tick { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; flex: none; border-radius: 50%; background: var(--room-navy); color: var(--primary); }
+.vault3d-tick svg { width: 1rem; height: 1rem; }
+.vault3d-pause { position: absolute; right: 0.25rem; top: 0.25rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--room-navy); opacity: 0.6; }
+.vault3d-pause:hover, .vault3d-pause:focus-visible { opacity: 1; background: oklch(1 0 0 / 0.6); }
+.vault3d-pause svg { width: 1.1rem; height: 1.1rem; }
+@container (min-width: 40rem) {
+  .vault3d-stage { aspect-ratio: 3 / 2; }
+  .vault3d-still { background-image: var(--wide); }
+  .vault3d-card { left: var(--wx); top: var(--wy); }
+}
+
+.hero-enter { animation: zuno-rise 700ms var(--ease-emphasis) both; }
+
+/* Scroll-driven fill: vertical on phones, horizontal from md up. */
+.vault-steps-fill { transform: scaleY(var(--progress, 0)); transform-origin: top; }
+@media (min-width: 48rem) {
+  .vault-steps-fill { transform: scaleX(var(--progress, 0)); transform-origin: left; }
+}
+
+/* Closing room: two drifting star layers over a gold horizon. */
+.starfield {
+  position: absolute;
+  inset: 0 0 -280px; /* one extra tile, so the drift can loop seamlessly */
+  background-image:
+    radial-gradient(1.5px 1.5px at 24px 38px, white, transparent),
+    radial-gradient(1px 1px at 118px 92px, white, transparent),
+    radial-gradient(1.5px 1.5px at 201px 27px, oklch(0.85 0.13 80), transparent),
+    radial-gradient(1px 1px at 263px 171px, white, transparent),
+    radial-gradient(1px 1px at 71px 214px, white, transparent),
+    radial-gradient(2px 2px at 176px 248px, oklch(0.8 0.1 285), transparent);
+  background-size: 300px 280px;
+  opacity: 0.7;
+  animation: zuno-stars 90s linear infinite;
+}
+.starfield-far {
+  background-size: 190px 140px;
+  opacity: 0.25;
+  animation-duration: 150s;
+}
+@keyframes zuno-stars {
+  to { transform: translateY(-280px); }
+}
+.gold-horizon {
+  background: radial-gradient(70% 55% at 50% 112%, oklch(0.78 0.16 74 / 75%), oklch(0.6 0.14 65 / 25%) 55%, transparent 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {

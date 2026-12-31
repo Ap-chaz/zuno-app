@@ -16,13 +16,15 @@ export function EmptyState({
   return (
     <div
       role="status"
-      className="flex flex-col items-center gap-2 rounded-3xl border border-dashed border-border/60 bg-surface/40 px-6 py-10 text-center"
+      className="flex flex-col items-center gap-2 rounded-[16px] bg-surface-2 px-6 py-10 text-center"
     >
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface-2 text-muted-foreground">
+      <span className="grid h-12 w-12 place-items-center rounded-full bg-background">
         <Icon className="h-5 w-5" aria-hidden="true" />
       </span>
-      <p className="text-sm font-semibold text-foreground">{title}</p>
-      {description && <p className="max-w-[26ch] text-xs text-muted-foreground">{description}</p>}
+      <p className="mt-1 text-[16px] font-semibold text-foreground">{title}</p>
+      {description && (
+        <p className="max-w-[36ch] text-[14px] text-muted-foreground">{description}</p>
+      )}
       {action && <div className="mt-2">{action}</div>}
     </div>
   );
@@ -40,17 +42,17 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center gap-2 rounded-3xl border border-destructive/30 bg-destructive/5 px-6 py-10 text-center"
+      className="flex flex-col items-center gap-2 rounded-[16px] bg-surface-2 px-6 py-10 text-center"
     >
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-destructive/15 text-destructive">
+      <span className="grid h-12 w-12 place-items-center rounded-full bg-background text-destructive">
         <WifiOff className="h-5 w-5" aria-hidden="true" />
       </span>
-      <p className="text-sm font-semibold text-foreground">{title}</p>
-      <p className="max-w-[28ch] text-xs text-muted-foreground">{description}</p>
+      <p className="mt-1 text-[16px] font-semibold text-foreground">{title}</p>
+      <p className="max-w-[36ch] text-[14px] text-muted-foreground">{description}</p>
       {onRetry && (
         <button
           onClick={onRetry}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-2"
+          className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-background px-4 text-[14px] font-semibold text-foreground transition-opacity hover:opacity-75"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
         </button>
@@ -64,8 +66,8 @@ export function ListSkeleton({ rows = 3, className = "" }: { rows?: number; clas
   return (
     <div className={`space-y-3 ${className}`} aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-2xl border border-border/40 bg-surface p-4">
-          <Skeleton className="h-11 w-11 shrink-0 rounded-2xl" />
+        <div key={i} className="flex items-center gap-4 py-3">
+          <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton className="h-3.5 w-2/3" />
             <Skeleton className="h-3 w-1/3" />
@@ -78,7 +80,7 @@ export function ListSkeleton({ rows = 3, className = "" }: { rows?: number; clas
 }
 
 export function CardSkeleton({ className = "" }: { className?: string }) {
-  return <Skeleton className={`rounded-3xl ${className}`} />;
+  return <Skeleton className={`rounded-[16px] ${className}`} />;
 }
 
 /** "Coming soon" placeholder for interactive elements not yet backed by a real backend. */

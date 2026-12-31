@@ -16,7 +16,7 @@ import { transactionsService } from "@/services/transactions.service";
 import { transactionKeys } from "@/hooks/queries/useTransactions";
 
 export const Route = createFileRoute("/app/new-escrow")({
-  head: () => ({ meta: [{ title: "New Escrow — ZUNO" }] }),
+  head: () => ({ meta: [{ title: "New deal — ZUNO" }] }),
   validateSearch: (s: Record<string, unknown>): { seller?: string } => ({
     seller: typeof s.seller === "string" ? s.seller : undefined,
   }),

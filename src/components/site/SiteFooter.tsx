@@ -80,10 +80,10 @@ const contactLinks = [
 
 export function SiteFooter() {
   return (
-    <footer className="relative z-10 mt-0 border-t border-border/60 bg-background">
-      <div className="mx-auto max-w-[1200px] px-6 py-16 lg:px-8">
-        <div className="grid gap-12 md:grid-cols-[1.3fr_1fr_1fr_1fr_1fr]">
-          <div>
+    <footer className="zuno-site text-foreground relative z-10 bg-background">
+      <div className="b-wrap border-t border-border py-16 lg:py-20">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr_1.2fr] lg:gap-12">
+          <div className="col-span-full lg:col-span-1">
             <Link to="/" className="flex items-center">
               <Logo size={32} />
             </Link>
@@ -102,7 +102,7 @@ export function SiteFooter() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`ZUNO on ${label}`}
-                  className="grid h-9 w-9 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                  className="grid h-9 w-9 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
                 >
                   <Icon className="h-4 w-4" />
                 </a>
@@ -111,13 +111,13 @@ export function SiteFooter() {
           </div>
           {columns.map((col) => (
             <div key={col.title}>
-              <p className="eyebrow mb-4">{col.title}</p>
+              <p className="mb-5 text-[15px] font-semibold">{col.title}</p>
               <ul className="space-y-3">
                 {col.links.map((l) => (
                   <li key={l.to}>
                     <Link
                       to={l.to}
-                      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      className="text-[15px] text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {l.label}
                     </Link>
@@ -126,8 +126,8 @@ export function SiteFooter() {
               </ul>
             </div>
           ))}
-          <div>
-            <p className="eyebrow mb-4">Contact us</p>
+          <div className="col-span-full lg:col-span-1">
+            <p className="mb-5 text-[15px] font-semibold">Contact us</p>
             <ul className="space-y-3">
               {contactLinks.map((l) => (
                 <li key={l.href}>
@@ -135,7 +135,7 @@ export function SiteFooter() {
                     href={l.href}
                     target={l.href.startsWith("http") ? "_blank" : undefined}
                     rel={l.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                    className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                    className="text-[15px] text-muted-foreground transition-colors hover:text-foreground"
                   >
                     {l.label}
                   </a>
@@ -146,7 +146,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-14 flex flex-col items-start justify-between gap-3 border-t border-border/50 pt-6 text-xs text-muted-foreground md:flex-row md:items-center">
           <p>© {new Date().getFullYear()} ZUNO Escrow. All rights reserved.</p>
-          <p className="font-mono tracking-wide">Global escrow, built for online marketplaces</p>
+          <p className="text-xs">Built in Kenya, for deals that start online</p>
         </div>
       </div>
     </footer>

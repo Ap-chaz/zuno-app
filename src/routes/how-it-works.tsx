@@ -1,10 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, ShieldCheck, PackageCheck, HandCoins, MessagesSquare, AlertTriangle, ScanFace, BadgeCheck } from "lucide-react";
-import { Reveal } from "@/components/site/Reveal";
-import { EscrowFlowDiagram } from "@/components/site/EscrowFlowDiagram";
-import step1Photo from "@/assets/step1-pay-into-vault.webp";
-import step2Photo from "@/assets/step2-held-in-escrow.webp";
-import step3Photo from "@/assets/step3-funds-released.webp";
+import { ChevronRight } from "lucide-react";
+import {
+  Actions,
+  Closing,
+  FaqSection,
+  GoldButton,
+  Numbered,
+  Page,
+  Room,
+  TextLink,
+} from "@/components/site/page/parts";
+import { DealDemo } from "@/components/site/page/deal";
+import { VaultFlow } from "@/components/site/home/VaultFlow";
+import blur from "@/assets/pages/blur-handover.webp";
+import courier from "@/assets/pages/courier.webp";
 
 export const Route = createFileRoute("/how-it-works")({
   head: () => ({
@@ -25,232 +34,211 @@ export const Route = createFileRoute("/how-it-works")({
   component: HowItWorks,
 });
 
-const steps = [
+const PROBLEM = [
   {
-    icon: HandCoins,
-    eyebrow: "01 · Deposit",
-    title: "Buyer pays into ZUNO Escrow",
-    body:
-      "The buyer pays into ZUNO using the account reference tied to the deal — bank transfer, card, or mobile money depending on region. The money lands in a segregated escrow account — not the seller's personal account. Both parties get a receipt.",
-    money: "Held by ZUNO. Untouchable by seller.",
-    visual: (
-      <div className="overflow-hidden rounded-[20px] border border-border bg-surface shadow-card">
-        <img
-          src={step1Photo}
-          alt="Buyer paying into the ZUNO escrow vault"
-          width={1536}
-          height={1024}
-          loading="lazy"
-          decoding="async"
-          className="h-auto w-full object-cover"
-        />
-      </div>
-    ),
+    title: "The buyer won't pay first",
+    body: "They've never met the seller. Once the money is sent, there's no easy way to get it back.",
   },
   {
-    icon: ShieldCheck,
-    eyebrow: "02 · Hold",
-    title: "ZUNO holds while the seller ships",
-    body:
-      "The seller sees the payment is real inside the ZUNO app and ships the item. Funds cannot be released until the buyer confirms delivery or the auto-release window ends. Both sides can view the same timeline.",
-    money: "Sits in the vault. State visible to both sides.",
-    visual: (
-      <div className="overflow-hidden rounded-[20px] border border-border bg-surface shadow-card">
-        <img
-          src={step2Photo}
-          alt="ZUNO escrow status showing funds held while seller ships"
-          width={1536}
-          height={1024}
-          loading="lazy"
-          decoding="async"
-          className="h-auto w-full object-cover"
-        />
-      </div>
-    ),
+    title: "The seller won't ship first",
+    body: "They've never met the buyer either. Once the item is gone, they may never be paid.",
   },
   {
-    icon: PackageCheck,
-    eyebrow: "03 · Confirm",
-    title: "Buyer confirms — ZUNO releases instantly",
-    body:
-      "When the buyer taps 'Confirm delivery', ZUNO releases the funds to the seller in seconds. If the buyer stays silent past the auto-release window (default 72h after 'shipped'), funds release automatically.",
-    money: "Leaves the vault. Lands with the seller.",
-    visual: (
-      <div className="overflow-hidden rounded-[20px] border border-border bg-surface shadow-card">
-        <img
-          src={step3Photo}
-          alt="Buyer confirming delivery and funds released to seller"
-          width={1536}
-          height={1024}
-          loading="lazy"
-          decoding="async"
-          className="h-auto w-full object-cover"
-        />
-      </div>
-    ),
+    title: "So the deal dies in the chat",
+    body: "Or one of them takes the risk and hopes. Neither is a good way to buy or sell.",
   },
+];
+
+const WITHOUT = [
+  "The buyer pays the seller directly",
+  "The seller sends a photo of a parcel",
+  "If it goes wrong, you argue in chat",
+];
+const WITH = [
+  "Both sides agree the terms in writing",
+  "The money waits in the vault while the item travels",
+  "The seller is paid after the buyer has checked it",
+  "If it goes wrong, a person reviews the evidence",
+];
+
+const QUESTIONS = [
+  {
+    q: "What if the buyer never responds?",
+    a: "After they mark the item as received, the money releases to the seller in 24 hours by default. If they never mark it, we message them 7 days after it was shipped, and the seller is paid 48 hours later unless they report a problem.",
+  },
+  {
+    q: "Do both people need a ZUNO account?",
+    a: "Yes. The buyer sends the deal and pays from their account. The seller accepts it and is paid through theirs.",
+  },
+  {
+    q: "Can the seller see that I've paid?",
+    a: "Yes. The deal shows the money is in the vault as soon as the payment is confirmed. They can't withdraw it.",
+  },
+  {
+    q: "Does ZUNO deliver the item?",
+    a: "No. The seller arranges delivery, and must add a tracking number or a photo of the courier receipt to the deal.",
+  },
+];
+
+const CHECKS = [
+  {
+    title: "Identity",
+    body: "A national ID check plus a selfie match. The person behind the account has to match the document.",
+  },
+  {
+    title: "Business papers",
+    body: "Registered businesses also send their company registration and tax documents, which we review before approving them.",
+  },
+  {
+    title: "A status you can see",
+    body: "Every seller shows as unverified, pending or verified. If one is flagged for abuse, you see that before you pay.",
+  },
+];
+
+const DISPUTE = [
+  ["Either side opens a dispute", "The vault freezes. Nobody can withdraw on their own."],
+  ["Both sides add evidence", "Tracking, photos and chat logs all go into one case."],
+  ["No proof of shipment within 48 hours", "The buyer gets a full refund."],
+  ["ZUNO decides", "A person reviews both sides and gives the reasons in writing."],
 ];
 
 function HowItWorks() {
   return (
-    <>
-      <section className="pt-32 pb-16 lg:pt-40">
-        <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
-          <p className="eyebrow">How it works</p>
-          <h1 className="text-display-lg mt-4 max-w-[22ch]">
-            Follow the money. Every state, every timestamp, both sides see the same thing.
-          </h1>
-          <p className="mt-5 max-w-2xl text-body-lg text-muted-foreground">
-            ZUNO's whole job is to be the boring, transparent third party. Here's exactly what
-            happens to your money between the moment you pay and the moment the seller gets it.
-          </p>
+    <Page>
+      <Room
+        photo={blur}
+        title={
+          <>
+            Follow the money, <br />
+            start to finish
+          </>
+        }
+      >
+        <p className="max-w-[44ch]">
+          Here is exactly what happens between the moment a buyer pays and the moment the seller is
+          paid. Both sides see the same thing at every step.
+        </p>
+        <Actions>
+          <GoldButton to="/auth/signup">Get started</GoldButton>
+          <TextLink to="/pricing">See pricing</TextLink>
+        </Actions>
+      </Room>
+
+      <section className="b-wrap mt-16 lg:mt-24" aria-label="The ZUNO vault">
+        <div className="rounded-[16px] bg-surface-2 px-2 py-8 sm:px-6 lg:py-12">
+          <VaultFlow />
         </div>
       </section>
 
-      <section className="py-20">
-        <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
-          <EscrowFlowDiagram />
-        </div>
+      <section className="b-wrap mt-24 lg:mt-36">
+        <h2 className="b-h2 max-w-[17ch]">Someone has to go first, and nobody wants to</h2>
+        <Numbered items={PROBLEM} cols="md:grid-cols-3" />
       </section>
 
-      {steps.map((s, i) => {
-        return (
-          <section key={s.title} className="py-20 lg:py-24">
-            <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
-              <Reveal>
-                <div className={"grid items-center gap-12 lg:grid-cols-2 lg:gap-16 " + (i % 2 ? "lg:[&>*:first-child]:order-2" : "")}>
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-11 w-11 place-items-center rounded-[12px] gradient-gold text-primary-foreground shadow-gold">
-                        <s.icon className="h-5 w-5" strokeWidth={2} />
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground">{s.eyebrow}</span>
-                    </div>
-                    <h2 className="text-heading-lg mt-5 max-w-[22ch]">{s.title}</h2>
-                    <p className="mt-4 text-muted-foreground">{s.body}</p>
-                    <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-[12px] font-mono text-primary">
-                      <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {s.money}
-                    </div>
-                  </div>
-                  <div>{s.visual}</div>
-                </div>
-              </Reveal>
-            </div>
-          </section>
-        );
-      })}
-
-
-      {/* Verification */}
-      <section className="py-24">
-        <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
-          <Reveal>
-            <p className="eyebrow">Who's on the other end</p>
-            <h2 className="text-heading-lg mt-4 max-w-[24ch]">
-              Escrow protects the money. Verification tells you who you're dealing with.
-            </h2>
-            <p className="mt-4 max-w-2xl text-muted-foreground">
-              Every seller starts unverified. Before their listings can accept escrow deals, they
-              move through a verification queue — and buyers can see that status on every listing.
-            </p>
-          </Reveal>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            <Reveal delay={0}>
-              <div className="h-full rounded-[20px] border border-border bg-surface p-6 shadow-card">
-                <ScanFace className="h-6 w-6 text-primary" strokeWidth={2} />
-                <p className="mt-4 font-semibold">Identity check</p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  National ID verification plus a biometric selfie match — the person behind the
-                  account has to match the document.
-                </p>
-              </div>
-            </Reveal>
-            <Reveal delay={60}>
-              <div className="h-full rounded-[20px] border border-border bg-surface p-6 shadow-card">
-                <BadgeCheck className="h-6 w-6 text-primary" strokeWidth={2} />
-                <p className="mt-4 font-semibold">Business documentation</p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Sellers running a registered business submit company registration and tax
-                  documents. This moves them into a reviewed "pending" state before approval.
-                </p>
-              </div>
-            </Reveal>
-            <Reveal delay={120}>
-              <div className="h-full rounded-[20px] border border-border bg-surface p-6 shadow-card">
-                <ShieldCheck className="h-6 w-6 text-primary" strokeWidth={2} />
-                <p className="mt-4 font-semibold">Visible status, always</p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Every seller shows as unverified, pending, or verified. If a seller is later
-                  flagged for abuse, that status is visible before you pay.
-                </p>
-              </div>
-            </Reveal>
+      <section className="b-wrap mt-24 lg:mt-36">
+        <h2 className="b-h2 max-w-[17ch]">With ZUNO, the money goes in the middle</h2>
+        <div className="mt-10 grid gap-4 lg:mt-14 lg:grid-cols-[1fr_1.25fr]">
+          <div className="rounded-[16px] bg-surface-2 p-7 sm:p-10">
+            <h3 className="b-h3">Paying directly</h3>
+            <List items={WITHOUT} />
+          </div>
+          <div className="rounded-[16px] bg-[var(--room-navy)] p-7 text-white sm:p-10">
+            <h3 className="b-h3">Paying through ZUNO</h3>
+            <List items={WITH} dark />
           </div>
         </div>
       </section>
 
-      {/* Dispute path */}
-      <section className="py-24">
-        <div className="mx-auto grid max-w-[1200px] gap-12 px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
-          <Reveal>
-            <p className="eyebrow">The dispute path</p>
-            <h2 className="text-heading-lg mt-4 max-w-[22ch]">
-              When buyer and seller disagree, the money doesn't move.
-            </h2>
-            <p className="mt-4 text-muted-foreground">
-              Either side can open a dispute before funds release. The vault freezes. Both parties
-              upload evidence — tracking, photos, chat logs. ZUNO reviews and rules. No party
-              can withdraw unilaterally.
-            </p>
-            <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
-              <li className="flex gap-3"><MessagesSquare className="mt-0.5 h-4 w-4 text-primary" /> Both sides can post messages inside the case.</li>
-              <li className="flex gap-3"><AlertTriangle className="mt-0.5 h-4 w-4 text-primary" /> ZUNO responds within 24 business hours.</li>
-              <li className="flex gap-3"><PackageCheck className="mt-0.5 h-4 w-4 text-primary" /> No proof of shipment within 48h means a full refund to the buyer.</li>
-              <li className="flex gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 text-primary" /> Funds stay in the vault until the case closes, and every ruling comes with a written rationale.</li>
-            </ul>
-          </Reveal>
-          <Reveal delay={80}>
-            <div className="rounded-[22px] border border-border gradient-card p-8">
-              <DisputeDiagram />
-            </div>
-          </Reveal>
+      <section className="b-wrap mt-24 lg:mt-36">
+        <div className="mb-10 grid gap-5 lg:mb-14 lg:grid-cols-[1.35fr_1fr] lg:items-end lg:gap-20">
+          <h2 className="b-h2 max-w-[16ch]">Walk through a deal yourself</h2>
+          <p className="max-w-[46ch] text-muted-foreground">
+            Six steps, from the first request to the payout. Tap a step and watch where the gold
+            coin goes. That&apos;s the money.
+          </p>
+        </div>
+        <DealDemo />
+      </section>
+
+      <section className="b-wrap mt-24 grid gap-10 lg:mt-36 lg:grid-cols-[1fr_1.25fr] lg:items-center lg:gap-20">
+        <img
+          src={courier}
+          alt="A courier in gloves standing beside stacked parcels"
+          width={1020}
+          height={1080}
+          loading="lazy"
+          className="aspect-[4/3] w-full rounded-[16px] object-cover object-[50%_12%] lg:aspect-[5/6]"
+        />
+        <div>
+          <h2 className="b-h2 max-w-[17ch]">Know who you&apos;re dealing with</h2>
+          <p className="mt-5 max-w-[52ch] text-muted-foreground">
+            Escrow protects the money. Verification tells you who is on the other side. Every seller
+            starts unverified and is checked before they can accept escrow deals.
+          </p>
+          <dl className="mt-10 border-b border-border">
+            {CHECKS.map((c) => (
+              <div
+                key={c.title}
+                className="grid gap-1 border-t border-border py-5 sm:grid-cols-[11rem_1fr] sm:gap-6"
+              >
+                <dt className="font-medium">{c.title}</dt>
+                <dd className="text-muted-foreground">{c.body}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
-      <section className="py-20 text-center">
-        <Link
-          to="/auth/signup"
-          className="inline-flex h-12 items-center gap-2 rounded-[12px] bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-gold hover:opacity-95"
-        >
-          Try ZUNO on your next deal <ArrowRight className="h-4 w-4" />
-        </Link>
+      <section className="b-wrap mt-24 lg:mt-36">
+        <div className="grid gap-12 rounded-[16px] bg-surface-2 px-6 py-14 sm:px-10 lg:grid-cols-2 lg:gap-20 lg:p-20">
+          <div>
+            <h2 className="b-h2 max-w-[14ch]">If you disagree, the money stays put</h2>
+            <p className="mt-5 max-w-[42ch] text-muted-foreground">
+              Either side can open a dispute any time before the money is released.
+            </p>
+            <Link
+              to="/dispute-policy"
+              className="mt-6 inline-flex items-center gap-1 font-medium underline decoration-1 underline-offset-[6px] hover:opacity-80"
+            >
+              Read the dispute policy <ChevronRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <ol className="rounded-[14px] bg-background px-6">
+            {DISPUTE.map(([t, d]) => (
+              <li key={t} className="border-t border-border py-5 first:border-t-0">
+                <p className="font-medium">{t}</p>
+                <p className="mt-1 text-[15px] text-muted-foreground">{d}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
-    </>
+
+      <FaqSection title="Good to know" items={QUESTIONS} />
+
+      <Closing
+        title="Try it on your next deal"
+        body="Agree the deal in chat as you always do. Use ZUNO for the part where money changes hands."
+        cta="Get started"
+        link={{ to: "/pricing", label: "See what it costs" }}
+      />
+    </Page>
   );
 }
 
-function DisputeDiagram() {
+function List({ items, dark }: { items: string[]; dark?: boolean }) {
   return (
-    <svg viewBox="0 0 420 240" className="w-full">
-      <defs>
-        <marker id="arrow-mut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 0 L10 5 L0 10 z" fill="var(--color-muted-foreground)" />
-        </marker>
-      </defs>
-      <rect x="150" y="20" width="120" height="52" rx="14" fill="none" stroke="var(--color-primary)" strokeWidth="1.5" />
-      <text x="210" y="52" textAnchor="middle" fontSize="12" fill="var(--color-foreground)" fontFamily="Plus Jakarta Sans" fontWeight="600">ZUNO Escrow (frozen)</text>
-
-      <rect x="20" y="120" width="120" height="42" rx="12" fill="none" stroke="var(--color-muted-foreground)" strokeWidth="1.2" />
-      <text x="80" y="146" textAnchor="middle" fontSize="11" fill="var(--color-foreground)" fontFamily="Plus Jakarta Sans">Buyer evidence</text>
-      <rect x="280" y="120" width="120" height="42" rx="12" fill="none" stroke="var(--color-muted-foreground)" strokeWidth="1.2" />
-      <text x="340" y="146" textAnchor="middle" fontSize="11" fill="var(--color-foreground)" fontFamily="Plus Jakarta Sans">Seller evidence</text>
-
-      <rect x="150" y="190" width="120" height="42" rx="12" fill="var(--color-primary)" opacity="0.9" />
-      <text x="210" y="216" textAnchor="middle" fontSize="11" fill="var(--color-primary-foreground)" fontFamily="Plus Jakarta Sans" fontWeight="600">Case ruling</text>
-
-      <path d="M80 120 C 100 90, 160 80, 200 72" stroke="var(--color-muted-foreground)" strokeWidth="1.2" fill="none" markerEnd="url(#arrow-mut)" strokeDasharray="4 4" />
-      <path d="M340 120 C 320 90, 260 80, 220 72" stroke="var(--color-muted-foreground)" strokeWidth="1.2" fill="none" markerEnd="url(#arrow-mut)" strokeDasharray="4 4" />
-      <path d="M210 72 L 210 190" stroke="var(--color-primary)" strokeWidth="1.6" strokeDasharray="6 6" markerEnd="url(#arrow-mut)" />
-    </svg>
+    <ul className="mt-8">
+      {items.map((t) => (
+        <li
+          key={t}
+          className={
+            "border-t py-4 " + (dark ? "border-white/20" : "border-border text-muted-foreground")
+          }
+        >
+          {t}
+        </li>
+      ))}
+    </ul>
   );
 }

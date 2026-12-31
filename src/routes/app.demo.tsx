@@ -84,70 +84,82 @@ function DemoPage() {
 
   return (
     <div className="flex-1 overflow-y-auto pb-8">
-      <div className="mx-auto w-full max-w-[460px] px-5 sm:px-0 md:max-w-[520px] lg:max-w-[560px] xl:max-w-[620px]">
-        <header className="flex items-center gap-3 pt-6 lg:pt-0">
+      <div className="mx-auto w-full max-w-[460px] px-5 pt-5 sm:px-0 lg:pt-1 md:max-w-[520px] lg:max-w-[560px] xl:max-w-[620px]">
+        <header className="flex items-center gap-4">
           <button
             onClick={() => navigate({ to: "/app" })}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface hover:bg-surface-2"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface-2 transition-opacity hover:opacity-80"
             aria-label="Back"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-bold lg:text-2xl">See ZUNO in action</h1>
-            <p className="truncate text-xs text-muted-foreground lg:text-sm">
-              Just watch — a real deal, start to finish.
+            <h1 className="text-[21px] leading-tight tracking-[-0.03em]">See ZUNO in action</h1>
+            <p className="text-[14px] text-muted-foreground">
+              Just watch. This is a whole deal, start to finish.
             </p>
           </div>
         </header>
 
         <div className="mt-5 lg:mt-6">
-          <div className="overflow-hidden rounded-[2rem] border border-border/40 bg-[#0b141a] shadow-card">
+          <div className="overflow-hidden rounded-[16px] bg-[#0b141a]">
             <div className="flex h-[clamp(420px,calc(100dvh_-_17rem),720px)] flex-col text-white">
-            <div className="flex items-center gap-3 border-b border-white/10 bg-[#202c33] px-4 py-3">
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-violet text-xs font-bold">GW</div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">Gadget World</p>
-                <p className="text-[11px] text-white/50">online</p>
-              </div>
-              <DemoBadge />
-            </div>
-
-            <div ref={scrollRef} className="flex-1 space-y-2 overflow-y-auto px-3 py-3 hide-scrollbar">
-              <div className="mx-auto max-w-[300px] rounded-lg bg-white/10 px-3 py-2 text-center text-[11px] md:text-xs text-white/70">
-                This is a demo. Nothing will be charged and no delivery will be created.
-              </div>
-
-              {SCRIPT.slice(0, visible).map((m, i) => (
-                <Bubble key={i} msg={m} />
-              ))}
-
-              {typingFrom && (
-                <div className={`flex ${typingFrom === "buyer" ? "justify-end" : "justify-start"}`}>
-                  <div className={`rounded-2xl px-3 py-2 ${typingFrom === "buyer" ? "bg-[#005c4b]" : "bg-[#202c33]"}`}>
-                    <span className="flex gap-1">
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60 [animation-delay:-0.3s]" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60 [animation-delay:-0.15s]" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60" />
-                    </span>
-                  </div>
+              <div className="flex items-center gap-3 border-b border-white/10 bg-[#202c33] px-4 py-3">
+                <div className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-xs font-bold">
+                  GW
                 </div>
-              )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">Gadget World</p>
+                  <p className="text-[11px] text-white/50">online</p>
+                </div>
+                <DemoBadge />
+              </div>
 
-              {visible >= SCRIPT.length && (
-                <p className="flex items-center justify-center gap-1.5 pt-2 text-center text-[11px] text-white/40">
-                  <ShieldCheck className="h-3 w-3" /> Starting the walkthrough…
-                </p>
-              )}
-            </div>
+              <div
+                ref={scrollRef}
+                className="flex-1 space-y-2 overflow-y-auto px-3 py-3 hide-scrollbar"
+              >
+                <div className="mx-auto max-w-[300px] rounded-lg bg-white/10 px-3 py-2 text-center text-[11px] md:text-xs text-white/70">
+                  This is a demo. Nothing will be charged and no delivery will be created.
+                </div>
+
+                {SCRIPT.slice(0, visible).map((m, i) => (
+                  <Bubble key={i} msg={m} />
+                ))}
+
+                {typingFrom && (
+                  <div
+                    className={`flex ${typingFrom === "buyer" ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`rounded-2xl px-3 py-2 ${typingFrom === "buyer" ? "bg-[#005c4b]" : "bg-[#202c33]"}`}
+                    >
+                      <span className="flex gap-1">
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60 [animation-delay:-0.3s]" />
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60 [animation-delay:-0.15s]" />
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60" />
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {visible >= SCRIPT.length && (
+                  <p className="flex items-center justify-center gap-1.5 pt-2 text-center text-[11px] text-white/40">
+                    <ShieldCheck className="h-3 w-3" /> Starting the walkthrough…
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       <div className="mt-5 px-4 text-center sm:px-6 lg:mt-6">
-        <button onClick={restart} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-          <RotateCcw className="h-3 w-3" /> Restart demo
+        <button
+          onClick={restart}
+          className="inline-flex min-h-10 items-center gap-2 rounded-full bg-surface-2 px-4 text-[14px] font-semibold hover:opacity-75"
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden /> Restart demo
         </button>
       </div>
     </div>
@@ -155,7 +167,11 @@ function DemoPage() {
 }
 
 function DemoBadge() {
-  return <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">DEMO</span>;
+  return (
+    <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
+      DEMO
+    </span>
+  );
 }
 
 function Bubble({ msg }: { msg: Msg }) {
@@ -163,8 +179,10 @@ function Bubble({ msg }: { msg: Msg }) {
   const bubbleBg = mine ? "bg-[#005c4b]" : "bg-[#202c33]";
 
   return (
-    <div className={`flex animate-in fade-in slide-in-from-bottom-2 duration-300 ${mine ? "justify-end" : "justify-start"}`}>
-      <div className={`max-w-[78%] rounded-2xl ${bubbleBg} px-3 py-2 text-sm md:text-[15px]`}>
+    <div
+      className={`flex animate-in fade-in slide-in-from-bottom-2 duration-300 ${mine ? "justify-end" : "justify-start"}`}
+    >
+      <div className={`max-w-[78%] rounded-2xl ${bubbleBg} px-3 py-2 text-sm md:text-[14px]`}>
         {msg.kind === "image" && (
           <div className="mb-1.5 overflow-hidden rounded-lg bg-white/10">
             <div className="flex h-28 items-center justify-center text-3xl">📱</div>

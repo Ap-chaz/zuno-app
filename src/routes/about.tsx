@@ -1,77 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Reveal } from "@/components/site/Reveal";
-import teamAlvan from "@/assets/team-alvan.jpg";
-import teamBenson from "@/assets/team-benson.jpg";
-import teamPrince from "@/assets/team-prince.jpg";
-import teamChris from "@/assets/team-chris.jpg";
-
-type TeamMember = {
-  name: string;
-  role: string;
-  bio: string;
-  photo?: string;
-  photoWidth?: number;
-  photoHeight?: number;
-};
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .filter(Boolean)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
-const pillars = [
-  {
-    label: "Mission",
-    text: "To make online commerce safer for everyone by creating a trusted space where people can buy, sell and transact with confidence.",
-  },
-  {
-    label: "Vision",
-    text: "To become Africa's most trusted name in digital trade, where transaction — big or small — happens without fear.",
-  },
-  {
-    label: "Team",
-    text: "A founder, two engineers, and a marketer — small enough to move fast, accountable enough to trust.",
-  },
-];
-
-const team: TeamMember[] = [
-  {
-    name: "Alvan Peter Nyakundi",
-    role: "Founder & Chief Executive Officer",
-    bio: "Started ZUNO after watching too many Kenyan sellers get scammed on WhatsApp. Sets the vision and holds the mission to the same standard as the escrow itself: no shortcuts, no exceptions.",
-    photo: teamAlvan,
-    photoWidth: 1448,
-    photoHeight: 1086,
-  },
-  {
-    name: "Benson Mose",
-    role: "Technical Lead",
-    bio: "Builds and maintains the systems that hold funds safely at every step of a deal, from first payment to final release.",
-    photo: teamBenson,
-    photoWidth: 520,
-    photoHeight: 650,
-  },
-  {
-    name: "Prince Jeremiah Wanyama",
-    role: "Software Engineer",
-    bio: "Focused on making ZUNO fast, reliable, and simple to use, whichever way a buyer or seller chooses to pay.",
-    photo: teamPrince,
-    photoWidth: 784,
-    photoHeight: 980,
-  },
-  {
-    name: "Chris Kamau",
-    role: "Marketing",
-    bio: "Gets the word out to buyers and sellers who are tired of trading on trust alone, and tells ZUNO's story honestly.",
-    photo: teamChris,
-    photoWidth: 900,
-    photoHeight: 1125,
-  },
-];
+import {
+  Actions,
+  Closing,
+  GoldButton,
+  Page,
+  PhotoStory,
+  Room,
+  TextLink,
+} from "@/components/site/page/parts";
+import blur from "@/assets/pages/blur-parcel.webp";
+import market from "@/assets/pages/market-seller.webp";
+import alvan from "@/assets/team/alvan.webp";
+import benson from "@/assets/team/benson.webp";
+import chris from "@/assets/team/chris.webp";
+import prince from "@/assets/team/prince.webp";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -89,89 +31,123 @@ export const Route = createFileRoute("/about")({
   component: About,
 });
 
+const TEAM = [
+  {
+    name: "Alvan Peter Nyakundi",
+    role: "Founder and Chief Executive Officer",
+    bio: "Sets the vision, and holds the company to the same standard as the escrow: no shortcuts.",
+    photo: alvan,
+  },
+  {
+    name: "Benson Mose",
+    role: "Technical Lead",
+    bio: "Builds and maintains the systems that hold funds safely at every step of a deal, from first payment to final release.",
+    photo: benson,
+  },
+  {
+    name: "Prince Jeremiah Wanyama",
+    role: "Software Engineer",
+    bio: "Focused on making ZUNO fast, reliable and simple to use for buyers and sellers.",
+    photo: prince,
+  },
+  {
+    name: "Chris Kamau",
+    role: "Marketing",
+    bio: "Gets the word out to buyers and sellers who are tired of trading on trust alone, and tells ZUNO's story honestly.",
+    photo: chris,
+  },
+];
+
 function About() {
   return (
-    <>
-      <section className="pt-32 pb-16 lg:pt-40">
-        <div className="mx-auto max-w-[820px] px-6 lg:px-8">
-          <p className="eyebrow">About</p>
-          <h1 className="text-display-lg mt-4">
-            Every scam starts the same way: someone has to move first. ZUNO makes sure it's never
-            you.
-          </h1>
-          <p className="mt-6 text-body-lg text-muted-foreground">
-            ZUNO started with a specific, boring observation: for every online sale in Kenya that
-            closes cleanly, roughly one falls apart because neither side trusts the other with the
-            first move. Buyers get scammed. Honest sellers lose sales to people who already have a
-            following. Nothing about the internet fixes this on its own — someone has to be the
-            neutral third party.
+    <Page>
+      <Room
+        photo={blur}
+        title={
+          <>
+            Someone always
+            <br /> has to go first
+          </>
+        }
+      >
+        <p className="max-w-[44ch]">
+          We make sure it isn&apos;t you. ZUNO is the neutral third party that holds the money until
+          both sides have done their part.
+        </p>
+        <Actions>
+          <GoldButton to="/auth/signup">Get started</GoldButton>
+          <TextLink to="/how-it-works">See how it works</TextLink>
+        </Actions>
+      </Room>
+
+      <section className="b-wrap mt-16 lg:mt-24">
+        <PhotoStory
+          photo={market}
+          alt="A woman selling goods from a tray at a busy open-air market"
+          position="58% 50%"
+          title="It started with too many Kenyan sellers getting scammed on WhatsApp"
+        >
+          <p>
+            Too many online sales here fall apart because neither side wants to make the first move.
+            Buyers get scammed. Honest sellers lose out to people who already have a following.
           </p>
-          <p className="mt-5 text-muted-foreground">
-            That's ZUNO. We hold the money for a few minutes, hours, or days, and we let both
-            sides trade with strangers the way they'd trade with family.
+          <p className="mt-5">
+            Alvan Peter Nyakundi started ZUNO to change that. We hold the money, so you can trade
+            with strangers the way you&apos;d trade with family.
           </p>
-        </div>
+        </PhotoStory>
       </section>
 
-      <section className="py-16 lg:py-24">
-        <div className="mx-auto grid max-w-[1200px] gap-6 px-6 md:grid-cols-3 lg:px-8">
-          {pillars.map((p, i) => (
-            <Reveal key={p.label} delay={i * 60}>
-              <div className="h-full rounded-[20px] border border-border bg-surface p-6 shadow-card lg:p-8">
-                <p className="eyebrow">{p.label}</p>
-                <p className="mt-4 text-lg font-semibold leading-snug lg:text-xl">{p.text}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      <section className="py-16 lg:py-24">
-        <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
-          <p className="eyebrow text-center">Our Team</p>
-          <h2 className="text-heading-lg mt-3 text-center">The people behind ZUNO.</h2>
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {team.map((member, i) => (
-              <Reveal key={member.name} delay={i * 60}>
-                <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-border bg-surface shadow-card">
-                  <div className="aspect-[4/5] w-full overflow-hidden bg-muted">
-                    {member.photo ? (
-                      <img
-                        src={member.photo}
-                        alt={member.name}
-                        width={member.photoWidth}
-                        height={member.photoHeight}
-                        loading="lazy"
-                        decoding="async"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-heading-lg font-semibold text-muted-foreground">
-                        {initials(member.name)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="p-6 text-center">
-                    <p className="font-semibold">{member.name}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{member.role}</p>
-                    <p className="mt-3 text-sm text-muted-foreground">{member.bio}</p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
+      <section className="b-wrap mt-4 grid gap-4 md:grid-cols-2 lg:mt-6 lg:gap-6">
+        {[
+          [
+            "Our mission",
+            "Make online commerce safer for everyone",
+            "A trusted space where people can buy, sell and transact with confidence.",
+          ],
+          [
+            "Our vision",
+            "Become Africa's most trusted name in digital trade",
+            "Where every transaction, big or small, happens without fear.",
+          ],
+        ].map(([label, title, body]) => (
+          <div key={label} className="flex flex-col rounded-[20px] bg-surface-2 p-7 sm:p-10">
+            <p className="text-muted-foreground">{label}</p>
+            <h2 className="b-h3 mt-3 max-w-[20ch]">{title}</h2>
+            <p className="mt-auto max-w-[42ch] pt-10 text-[17px] leading-[1.6] text-muted-foreground">
+              {body}
+            </p>
           </div>
-        </div>
+        ))}
       </section>
 
-      <section className="py-20 lg:py-24">
-        <div className="mx-auto max-w-[820px] px-6 text-center lg:px-8">
-          <p className="eyebrow">One promise</p>
-          <p className="mt-4 text-heading-md">
-            Hold the money. Not the risk. Every deal, every time, however you send it.
-          </p>
-        </div>
+      <section className="b-wrap mt-24 lg:mt-36">
+        <h2 className="b-h2 max-w-[16ch]">The four people behind ZUNO</h2>
+        <ul className="mt-10 grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:mt-14 lg:grid-cols-4">
+          {TEAM.map((m) => (
+            <li key={m.name}>
+              <img
+                src={m.photo}
+                alt={m.name}
+                width={720}
+                height={900}
+                loading="lazy"
+                className="aspect-square w-full rounded-[20px] object-top sm:aspect-[4/5] bg-surface-2 object-cover"
+              />
+              <h3 className="mt-5 text-[19px] tracking-[-0.015em]">{m.name}</h3>
+              <p className="mt-0.5 text-[15px] text-[var(--gold-text)]">{m.role}</p>
+              <p className="mt-3 text-[15px] leading-[1.6] text-muted-foreground">{m.bio}</p>
+            </li>
+          ))}
+        </ul>
       </section>
 
-    </>
+      <Closing
+        title="Hold the money. Not the risk."
+        body="Questions, ideas, or a story about a deal that went wrong? Send us a message."
+        cta="Get started"
+        link={{ to: "/help", label: "Talk to us" }}
+      />
+    </Page>
   );
 }

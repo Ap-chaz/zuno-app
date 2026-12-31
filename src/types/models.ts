@@ -50,6 +50,8 @@ export interface Transaction {
   deliveryMethod?: string;
   trackingNumber?: string;
   courierName?: string;
+  /** Photo of the courier receipt, when the seller added one as proof of shipping. */
+  shippingReceiptUrl?: string;
   /** ISO time the buyer's inspection window closes (funds auto-release after this). */
   inspectionEndsAt?: string;
   mpesaReference?: string;

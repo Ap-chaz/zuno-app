@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Inbox, Loader2 } from "lucide-react";
+import { Check, Clock, Inbox, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
-import { TopBar } from "@/components/zuno/TopBar";
+import { DealRow, goldPill, softPill } from "@/components/zuno/dash/parts";
+import { Field, Heading, inputClass, Page, sandBox } from "@/components/zuno/dash/ui";
 import { KycRequiredDialog } from "@/components/zuno/KycRequiredDialog";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { isKycVerified } from "@/lib/zuno-kyc";
@@ -23,29 +24,53 @@ function SellerContracts() {
   const past = rows.filter((c) => c.status !== "SELLER_REVIEWING");
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <TopBar title="Deal requests" />
-      <div className="space-y-3 px-4 sm:px-6 pb-8 pt-4">
-        {isLoading && <ListSkeleton rows={2} />}
-        {isError && <ErrorState description="Couldn't load your requests." onRetry={() => refetch()} />}
-        {!isLoading && !isError && rows.length === 0 && (
-          <EmptyState icon={Inbox} title="No requests yet" description="When a buyer wants to buy from you, the request appears here." />
-        )}
-        {open.map((c) => <RequestCard key={c.id} c={c} />)}
-        {past.length > 0 && <p className="pt-3 text-xs font-bold tracking-[0.18em] text-muted-foreground">EARLIER</p>}
-        {past.map((c) => (
-          <div key={c.id} className="rounded-2xl border border-border/40 bg-surface p-4 text-sm">
-            <div className="flex justify-between gap-2">
-              <p className="truncate font-semibold">{c.itemName}</p>
-              <span className="text-[10px] font-semibold text-muted-foreground">{c.status.replace("_", " ")}</span>
-            </div>
-            <p className="text-xs text-muted-foreground">{c.buyerName} · {formatCurrency(c.amount)} · {formatDateNairobi(c.createdAt)}</p>
-          </div>
+    <Page title="Requests">
+      {isLoading && <ListSkeleton rows={2} />}
+      {isError && (
+        <ErrorState description="Couldn't load your requests." onRetry={() => refetch()} />
+      )}
+      {!isLoading && !isError && rows.length === 0 && (
+        <EmptyState
+          icon={Inbox}
+          title="No requests yet"
+          description="When a buyer wants to buy from you, their request appears here."
+        />
+      )}
+      <div className="space-y-3">
+        {open.map((c) => (
+          <RequestCard key={c.id} c={c} />
         ))}
       </div>
-    </div>
+      {past.length > 0 && (
+        <>
+          <Heading first={open.length === 0}>Earlier</Heading>
+          <ul className="mt-2">
+            {past.map((c) => {
+              const [icon, word] = PAST[c.status] ?? [Clock, "Closed"];
+              return (
+                <DealRow
+                  key={c.id}
+                  icon={icon}
+                  item={c.itemName}
+                  status={`${c.buyerName} · ${word}`}
+                  amount={formatCurrency(c.amount)}
+                  detail={formatDateNairobi(c.createdAt)}
+                />
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Page>
   );
 }
+
+const PAST: Record<string, [typeof Check, string]> = {
+  AGREED: [Check, "You agreed"],
+  REJECTED: [X, "You said no"],
+  EXPIRED: [Clock, "Ran out of time"],
+  CANCELLED: [X, "Cancelled"],
+};
 
 function RequestCard({ c }: { c: Contract }) {
   const respond = useRespondToContract();
@@ -58,54 +83,83 @@ function RequestCard({ c }: { c: Contract }) {
       return;
     }
     if (text.trim().length < (action === "confirm" ? 20 : 3)) {
-      toast.error(action === "confirm"
-        ? "Write what you will deliver (at least 20 characters). This is your written agreement."
-        : "Tell the buyer why you can't do this deal.");
+      toast.error(
+        action === "confirm"
+          ? "Write what you will deliver (at least 20 characters). This is your written agreement."
+          : "Tell the buyer why you can't do this deal.",
+      );
       return;
     }
     respond.mutate(
       { id: c.id, action, text: text.trim() },
       {
-        onSuccess: () => toast.success(action === "confirm"
-          ? "Agreed. The buyer has been texted a payment link."
-          : "Request declined."),
+        onSuccess: () =>
+          toast.success(
+            action === "confirm"
+              ? "Agreed. The buyer has been texted a payment link."
+              : "Request declined.",
+          ),
         onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't save your answer."),
       },
     );
   };
 
   return (
-    <div className="rounded-3xl border border-gold/30 bg-surface p-4">
-      <div className="flex items-start justify-between gap-2">
+    <section className={sandBox}>
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="truncate font-semibold">{c.itemName}</p>
-          <p className="text-xs text-muted-foreground">From {c.buyerName}</p>
+          <h2 className="break-words text-[17px] leading-tight tracking-[-0.02em]">{c.itemName}</h2>
+          <p className="mt-0.5 text-[14px] text-muted-foreground">From {c.buyerName}</p>
         </div>
-        <p className="text-lg font-bold">{formatCurrency(c.amount)}</p>
+        <p className="whitespace-nowrap text-[17px] font-semibold leading-tight tabular-nums tracking-[-0.025em]">
+          {formatCurrency(c.amount)}
+        </p>
       </div>
-      <p className="mt-3 text-[10px] font-bold tracking-wider text-muted-foreground">THE BUYER EXPECTS</p>
-      <p className="mt-1 whitespace-pre-wrap text-sm">{c.buyerExpectations}</p>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-5 text-[14px] font-semibold">What the buyer expects</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-[15px]">{c.buyerExpectations}</p>
+      <p className="mt-3 text-[14px] text-muted-foreground">
         {DELIVERY_METHODS.find((d) => d.id === c.deliveryMethod)?.label ?? c.deliveryMethod}
-        {c.deliveryLocation ? ` · ${c.deliveryLocation}` : ""} · respond before {formatDateNairobi(c.expiresAt, true)}
+        {c.deliveryLocation ? ` · ${c.deliveryLocation}` : ""}
+        <br />
+        Answer before {formatDateNairobi(c.expiresAt, true)}
       </p>
-      <textarea
-        rows={3}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="Your written answer: exactly what you will deliver, or why you can't"
-        className="mt-3 w-full rounded-2xl border border-border/60 bg-input px-4 py-3 text-sm outline-none focus:border-gold/50"
-      />
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button onClick={() => act("reject")} disabled={respond.isPending}
-          className="h-11 rounded-2xl border border-border bg-surface text-sm font-semibold disabled:opacity-60">Decline</button>
-        <button onClick={() => act("confirm")} disabled={respond.isPending}
-          className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-gradient-gold text-sm font-semibold text-gold-foreground shadow-gold disabled:opacity-60">
-          {respond.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Agree
+      <div className="mt-5">
+        <Field
+          label="Your answer"
+          hint="Say exactly what you'll deliver, or why you can't. This is your written agreement."
+        >
+          <textarea
+            rows={3}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:flex">
+        <button
+          type="button"
+          onClick={() => act("confirm")}
+          disabled={respond.isPending}
+          className={goldPill + " sm:min-w-32"}
+        >
+          {respond.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Agree
+        </button>
+        <button
+          type="button"
+          onClick={() => act("reject")}
+          disabled={respond.isPending}
+          className={softPill.replace("bg-surface-2", "bg-background")}
+        >
+          Say no
         </button>
       </div>
-      <KycRequiredDialog open={kycOpen} onOpenChange={setKycOpen} title="Verify your identity to accept deals"
-        description="Sellers complete identity verification (KYC) before they can accept deals. It only takes a few minutes." />
-    </div>
+      <KycRequiredDialog
+        open={kycOpen}
+        onOpenChange={setKycOpen}
+        title="Verify your identity to accept deals"
+        description="Sellers verify their identity before accepting deals. It only takes a few minutes."
+      />
+    </section>
   );
 }

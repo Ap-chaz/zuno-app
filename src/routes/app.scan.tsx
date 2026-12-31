@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Camera, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { ThemeToggle } from "@/components/zuno/ThemeToggle";
+import { Notice, Page, wideGold } from "@/components/zuno/dash/ui";
 
 export const Route = createFileRoute("/app/scan")({
   head: () => ({ meta: [{ title: "Scan QR — ZUNO" }] }),
@@ -13,7 +13,9 @@ function ScanQR() {
   const navigate = useNavigate();
   const containerId = "zuno-qr-reader";
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
-  const [status, setStatus] = useState<"idle" | "starting" | "scanning" | "denied" | "error" | "success">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "starting" | "scanning" | "denied" | "error" | "success"
+  >("idle");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [result, setResult] = useState<string>("");
 
@@ -29,7 +31,9 @@ function ScanQR() {
 
         // Request camera permission by enumerating devices via getUserMedia first
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+          });
           stream.getTracks().forEach((t) => t.stop());
         } catch (permErr) {
           const name = (permErr as DOMException)?.name || "";
@@ -78,7 +82,9 @@ function ScanQR() {
               } else {
                 toast.error("That QR code isn't a ZUNO code.");
                 setStatus("error");
-                setErrorMsg("That QR code isn't a ZUNO code. Only ZUNO seller and payment codes are accepted.");
+                setErrorMsg(
+                  "That QR code isn't a ZUNO code. Only ZUNO seller and payment codes are accepted.",
+                );
               }
             }, 800);
           },
@@ -102,70 +108,51 @@ function ScanQR() {
       cancelled = true;
       const s = scannerRef.current;
       if (s) {
-        s.stop().then(() => s.clear()).catch(() => {
-          try { s.clear(); } catch { /* noop */ }
-        });
+        s.stop()
+          .then(() => s.clear())
+          .catch(() => {
+            try {
+              s.clear();
+            } catch {
+              /* noop */
+            }
+          });
       }
     };
   }, [navigate]);
 
   return (
-    <div className="flex flex-1 flex-col bg-background">
-      <header className="flex items-center gap-3 px-4 sm:px-6 pt-6 pb-3">
-        <button
-          onClick={() => navigate({ to: "/app" })}
-          className="grid h-10 w-10 place-items-center rounded-xl bg-surface"
-          aria-label="Back"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <h1 className="flex-1 text-lg font-bold">Scan QR</h1>
-        <ThemeToggle />
-      </header>
-
-      <div className="mx-5 mt-2 flex-1 overflow-hidden rounded-3xl border border-border/40 bg-black">
-        <div id={containerId} className="h-full min-h-[360px] w-full" />
+    <Page title="Scan a code" back="/app">
+      <div className="max-w-[560px]">
+        <div className="overflow-hidden rounded-[16px] bg-black">
+          <div id={containerId} className="min-h-[360px] w-full" />
+        </div>
+        <div className="mt-5 text-[15px]" role="status">
+          {status === "starting" && <p className="text-muted-foreground">Opening the camera…</p>}
+          {status === "scanning" && <p>Point your camera at a ZUNO code.</p>}
+          {status === "success" && <p className="break-words font-semibold">Scanned: {result}</p>}
+          {status === "denied" && (
+            <>
+              <Notice icon={CircleAlert} tone="red">
+                ZUNO can't use your camera. Allow it in your phone or browser settings, then try
+                again.
+              </Notice>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className={wideGold + " mt-4"}
+              >
+                Try again
+              </button>
+            </>
+          )}
+          {status === "error" && (
+            <Notice icon={CircleAlert} tone="red">
+              {errorMsg}
+            </Notice>
+          )}
+        </div>
       </div>
-
-      <div className="px-4 sm:px-6 pb-6 pt-4">
-        {status === "starting" && (
-          <p className="text-center text-sm text-muted-foreground">Requesting camera access…</p>
-        )}
-        {status === "scanning" && (
-          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Camera className="h-4 w-4 text-gold" /> Point your camera at a QR code
-          </div>
-        )}
-        {status === "success" && (
-          <div className="flex items-center justify-center gap-2 text-sm font-semibold text-success">
-            <CheckCircle2 className="h-4 w-4" /> Scanned: <span className="truncate max-w-[200px]">{result}</span>
-          </div>
-        )}
-        {status === "denied" && (
-          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
-            <div className="flex items-center gap-2 font-semibold text-destructive">
-              <ShieldAlert className="h-4 w-4" /> Camera access denied
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Enable camera permission in your browser or device settings and try again.
-            </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="mt-3 h-10 w-full rounded-xl bg-gradient-gold text-sm font-semibold text-gold-foreground"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-        {status === "error" && (
-          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
-            <div className="flex items-center gap-2 font-semibold text-destructive">
-              <ShieldAlert className="h-4 w-4" /> Scanner error
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">{errorMsg}</p>
-          </div>
-        )}
-      </div>
-    </div>
+    </Page>
   );
 }

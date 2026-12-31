@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { transactionsService } from "@/services/transactions.service";
+import { transactionsService, type ShippingProof } from "@/services/transactions.service";
 import type { TxStatus } from "@/types/models";
 
 export const transactionKeys = {
@@ -71,7 +71,7 @@ function invalidateTx(queryClient: ReturnType<typeof useQueryClient>) {
 export function useShipTransaction() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...input }: { id: string; trackingNumber: string; courierName?: string; notes?: string }) =>
+    mutationFn: ({ id, ...input }: { id: string } & ShippingProof) =>
       transactionsService.ship(id, input),
     onSuccess: () => invalidateTx(queryClient),
   });

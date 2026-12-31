@@ -63,11 +63,11 @@ export function KycGate({
       <AlertDialog open>
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <div className="mx-auto mb-2 grid h-14 w-14 place-items-center rounded-2xl bg-gold/15 text-gold sm:mx-0">
-              <Clock className="h-7 w-7" />
+            <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-primary text-gold-foreground sm:mx-0">
+              <Clock className="h-5 w-5" />
             </div>
-            <AlertDialogTitle className="text-xl">Verification In Review</AlertDialogTitle>
-            <AlertDialogDescription className="text-sm leading-relaxed">
+            <AlertDialogTitle className="text-xl">We're checking your details</AlertDialogTitle>
+            <AlertDialogDescription className="text-[14px] leading-relaxed">
               You have already submitted your identity documents (KYC). Our team is currently
               reviewing your submission — this usually takes under 24 hours.
               <br />
@@ -77,12 +77,14 @@ export function KycGate({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={handleCancel}>Back</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-full" onClick={handleCancel}>
+              Back
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => navigate({ to: "/app/verification" as never })}
-              className="bg-gradient-gold text-gold-foreground shadow-gold hover:opacity-90"
+              className="rounded-full bg-primary text-gold-foreground hover:bg-primary hover:opacity-85"
             >
-              View Status
+              See status
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -95,22 +97,26 @@ export function KycGate({
       <AlertDialog open>
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <div className="mx-auto mb-2 grid h-14 w-14 place-items-center rounded-2xl bg-destructive/15 text-destructive sm:mx-0">
-              <AlertTriangle className="h-7 w-7" />
+            <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-destructive/10 text-destructive sm:mx-0">
+              <AlertTriangle className="h-5 w-5" />
             </div>
-            <AlertDialogTitle className="text-xl">Verification Needs Attention</AlertDialogTitle>
-            <AlertDialogDescription className="text-sm leading-relaxed">
+            <AlertDialogTitle className="text-xl">
+              Your ID check needs another look
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[14px] leading-relaxed">
               Your previous identity submission was not approved. Please review the feedback in the
-              Verification Center and resubmit your documents to unlock transactions.
+              Identity check page and resubmit your documents to unlock transactions.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={handleCancel}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="rounded-full" onClick={handleCancel}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleVerify}
-              className="bg-gradient-gold text-gold-foreground shadow-gold hover:opacity-90"
+              className="rounded-full bg-primary text-gold-foreground hover:bg-primary hover:opacity-85"
             >
-              Resubmit Documents
+              Send again
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -122,25 +128,27 @@ export function KycGate({
     <AlertDialog open>
       <AlertDialogContent className="max-w-md">
         <AlertDialogHeader>
-          <div className="mx-auto mb-2 grid h-14 w-14 place-items-center rounded-2xl bg-gold/15 text-gold sm:mx-0">
-            <ShieldCheck className="h-7 w-7" />
+          <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-primary text-gold-foreground sm:mx-0">
+            <ShieldCheck className="h-5 w-5" />
           </div>
-          <AlertDialogTitle className="text-xl">Verify Your Identity</AlertDialogTitle>
-          <AlertDialogDescription className="text-sm leading-relaxed">
-            To protect all users and comply with our security standards, identity verification
-            (KYC) is required before you can perform transactions on ZUNO.
+          <AlertDialogTitle className="text-xl">Verify your identity</AlertDialogTitle>
+          <AlertDialogDescription className="text-[14px] leading-relaxed">
+            To protect all users and comply with our security standards, identity verification (KYC)
+            is required before you can perform transactions on ZUNO.
             <br />
             <br />
             Complete your KYC once to unlock all transaction features.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={handleCancel}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel className="rounded-full" onClick={handleCancel}>
+            Cancel
+          </AlertDialogCancel>
           <AlertDialogAction
             onClick={handleVerify}
-            className="bg-gradient-gold text-gold-foreground shadow-gold hover:opacity-90"
+            className="rounded-full bg-primary text-gold-foreground hover:bg-primary hover:opacity-85"
           >
-            Verify Now
+            Verify now
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

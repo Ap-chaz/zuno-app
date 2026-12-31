@@ -15,9 +15,41 @@ const links = [
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
+/** Pages that open on a dark panel, so the first paint already has white menu text. */
+const DARK_TOP = [
+  "/how-it-works",
+  "/",
+  "/for-sellers",
+  "/for-buyers",
+  "/pricing",
+  "/security",
+  "/about",
+];
+
 export function SiteNav() {
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // Same floating pills everywhere. The text is white only while a dark opening
+  // (marked data-dark-top) is behind the menu.
+  const [onDark, setOnDark] = useState(DARK_TOP.includes(pathname));
+  useEffect(() => {
+    const check = () => {
+      const top = document.querySelector("[data-dark-top]");
+      setOnDark(!!top && top.getBoundingClientRect().bottom > 80);
+    };
+    check();
+    // The next page can appear a moment after the address changes, so look again then.
+    const swapped = new MutationObserver(check);
+    swapped.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      swapped.disconnect();
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+    };
+  }, [pathname]);
+  const tone = onDark ? "nav-on-dark" : "nav-on-light";
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
 
@@ -30,7 +62,12 @@ export function SiteNav() {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
+    // The menu only exists on small screens, so close it if the window gets wide.
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const onWide = () => wide.matches && setOpen(false);
+    wide.addEventListener("change", onWide);
     return () => {
+      wide.removeEventListener("change", onWide);
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
@@ -49,8 +86,7 @@ export function SiteNav() {
         (el) => el.offsetParent !== null,
       );
 
-    const focusable = getFocusable();
-    (focusable[0] ?? drawer).focus();
+    (drawer.querySelector<HTMLElement>("[data-autofocus]") ?? drawer).focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
@@ -80,16 +116,19 @@ export function SiteNav() {
   }, [open]);
 
   return (
-    <header className="fixed inset-x-0 top-4 z-50 px-4 lg:top-5 lg:px-6">
+    <header className="zuno-site pointer-events-none fixed inset-x-0 top-5 z-50 sm:top-8">
       <nav
         aria-label="Primary"
-        className="glass mx-auto flex h-14 max-w-[1080px] items-center justify-between rounded-full px-3 shadow-card lg:h-16 lg:px-4"
+        className={
+          "b-film-wrap pointer-events-auto flex h-16 items-center justify-between text-foreground " +
+          tone
+        }
       >
-        <Link to="/" className="flex items-center pl-2">
-          <Logo size={26} />
+        <Link to="/" className="-ml-2 flex items-center">
+          <Logo size={40} />
         </Link>
 
-        <div className="hidden items-center gap-1 lg:flex">
+        <div className="nav-pill hidden items-center gap-1 px-1.5 py-0.5 lg:flex">
           {links.map((l) => {
             const active = pathname.startsWith(l.to);
             return (
@@ -98,9 +137,7 @@ export function SiteNav() {
                 to={l.to}
                 className={
                   "relative rounded-full px-3.5 py-2 text-sm font-medium transition-colors " +
-                  (active
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground")
+                  (active ? "text-foreground" : "text-muted-foreground hover:text-foreground")
                 }
               >
                 {l.label}
@@ -112,22 +149,22 @@ export function SiteNav() {
           })}
         </div>
 
-        <div className="hidden items-center gap-4 lg:flex">
+        <div className="nav-pill hidden items-center gap-4 pl-4 lg:flex">
           <Link
             to="/auth/login"
-            className="text-sm font-semibold text-foreground/80 transition-colors hover:text-foreground"
+            className="text-sm font-medium text-foreground/80 transition-colors hover:text-foreground"
           >
             Sign in
           </Link>
           <Link
             to="/auth/signup"
-            className="inline-flex h-10 items-center rounded-full bg-primary pl-4 pr-3 text-sm font-semibold text-primary-foreground transition-transform hover:opacity-95 active:scale-[0.98]"
+            className="inline-flex h-10 items-center rounded-full bg-foreground px-5 text-sm font-medium text-background transition-transform hover:opacity-95 active:scale-[0.98]"
           >
             Get Started
           </Link>
         </div>
 
-        <div className="flex items-center gap-1 pr-1 lg:hidden">
+        <div className="flex items-center lg:hidden">
           <button
             ref={menuButtonRef}
             type="button"
@@ -135,7 +172,7 @@ export function SiteNav() {
             aria-expanded={open}
             aria-controls="mobile-nav-drawer"
             onClick={() => setOpen(true)}
-            className="grid h-10 w-10 place-items-center rounded-full border border-border/70 text-foreground"
+            className="nav-pill grid h-11 w-11 place-items-center text-foreground"
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -143,51 +180,67 @@ export function SiteNav() {
       </nav>
 
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-          <div
-            className="absolute inset-0 bg-background/70 backdrop-blur-sm"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            id="mobile-nav-drawer"
-            ref={drawerRef}
-            tabIndex={-1}
-            className="absolute inset-y-0 right-0 flex w-[86%] max-w-sm flex-col bg-surface p-6 shadow-elevated"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-display text-lg font-semibold">Menu</span>
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setOpen(false)}
-                className="grid h-10 w-10 place-items-center rounded-[10px] border border-border/70"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="mt-6 flex flex-col">
-              {links.map((l, i) => (
+        <div
+          id="mobile-nav-drawer"
+          ref={drawerRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          className="nav-on-dark pointer-events-auto fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-background text-foreground outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 lg:hidden"
+        >
+          {/* The logo and button sit exactly where they do in the closed header. */}
+          <div className="b-film-wrap mt-5 flex h-16 shrink-0 items-center justify-between sm:mt-8">
+            <Link to="/" onClick={() => setOpen(false)} className="-ml-2 flex items-center">
+              <Logo size={40} />
+            </Link>
+            <button
+              type="button"
+              data-autofocus
+              aria-label="Close menu"
+              onClick={() => setOpen(false)}
+              className="nav-pill grid h-11 w-11 place-items-center"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <nav aria-label="Menu" className="b-film-wrap flex flex-1 flex-col justify-center py-6">
+            {links.map((l, i) => {
+              const active = pathname.startsWith(l.to);
+              return (
                 <Link
                   key={l.to}
                   to={l.to}
-                  className="border-b border-border/50 py-4 text-lg font-medium text-foreground"
-                  style={{ animation: `zuno-rise 320ms var(--ease-emphasis) ${i * 40}ms both` }}
+                  onClick={() => setOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    "flex items-center gap-4 py-[clamp(0.4rem,1.3svh,0.85rem)] text-[clamp(1.6rem,4.6svh,2.25rem)] font-semibold leading-tight tracking-[-0.03em] transition-colors active:text-primary motion-safe:animate-[zuno-rise_360ms_var(--ease-standard)_both] " +
+                    (active ? "text-primary" : "text-foreground")
+                  }
+                  style={{ animationDelay: `${40 + i * 35}ms` }}
                 >
                   {l.label}
+                  {active && <span aria-hidden className="h-2 w-2 rounded-full bg-primary" />}
                 </Link>
-              ))}
-            </div>
-            <Link
-              to="/auth/signup"
-              className="mt-8 inline-flex h-12 items-center justify-center rounded-[12px] bg-primary px-4 text-base font-semibold text-primary-foreground"
-            >
-              Get Started
-            </Link>
+              );
+            })}
+          </nav>
+
+          <div className="b-film-wrap grid shrink-0 grid-cols-2 gap-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <Link
               to="/auth/login"
-              className="mt-3 inline-flex h-12 items-center justify-center rounded-[12px] border border-border/70 px-4 text-base font-semibold text-foreground"
+              onClick={() => setOpen(false)}
+              className="nav-pill inline-flex h-14 items-center justify-center text-base font-medium"
             >
               Sign in
+            </Link>
+            <Link
+              to="/auth/signup"
+              onClick={() => setOpen(false)}
+              className="inline-flex h-14 items-center justify-center rounded-full bg-primary text-base font-medium text-primary-foreground transition-transform active:scale-[0.98]"
+            >
+              Get Started
             </Link>
           </div>
         </div>

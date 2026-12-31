@@ -124,6 +124,7 @@ export function mapTransaction(t: Raw): Transaction {
     deliveryMethod: t.delivery_method ?? undefined,
     trackingNumber: t.tracking_number ?? undefined,
     courierName: t.courier_name ?? undefined,
+    shippingReceiptUrl: t.shipping_receipt_url ?? undefined,
     inspectionEndsAt: t.inspection_ends_at ? toIso(t.inspection_ends_at) : undefined,
     mpesaReference: t.payment_reference ?? undefined,
     payoutStatus: t.payout_status ? (t.payout_status === "COMPLETED" ? "paid" : "pending") : undefined,

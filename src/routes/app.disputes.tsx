@@ -1,12 +1,34 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, Upload, FileText, Loader2, MessageCircle } from "lucide-react";
+import {
+  CircleHelp,
+  Loader2,
+  Lock,
+  PackageX,
+  Paperclip,
+  ShieldAlert,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
-import { TopBar } from "@/components/zuno/TopBar";
-import { EmptyState, ListSkeleton } from "@/components/common/StateViews";
+import {
+  Circle,
+  Field,
+  Heading,
+  inputClass,
+  ListRow,
+  Notice,
+  Page,
+  Tag,
+  textLink,
+  wideGold,
+} from "@/components/zuno/dash/ui";
+import { isOpenDispute } from "@/components/zuno/dash/deals";
+import { ListSkeleton } from "@/components/common/StateViews";
 import { useCreateDispute, useDisputes } from "@/hooks/queries/useDisputes";
 import { useTransactions } from "@/hooks/queries/useTransactions";
 import { disputesService } from "@/services/disputes.service";
+import { displayDate } from "@/lib/api/mappers";
 import { errorMessage } from "@/lib/api/client";
 import {
   Dialog,
@@ -16,21 +38,42 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-const BUYER_REASONS = [
-  { title: "Item not received", desc: "Seller hasn't delivered within agreed time" },
-  { title: "Item not as described", desc: "Product differs from listing" },
-  { title: "Damaged on arrival", desc: "Item arrived broken or defective" },
-  { title: "Other issue", desc: "Tell us what happened" },
+export interface DisputeReason {
+  title: string;
+  desc: string;
+  icon: LucideIcon;
+}
+const BUYER_REASONS: DisputeReason[] = [
+  {
+    title: "Item not received",
+    desc: "The seller hasn't delivered in the time agreed",
+    icon: PackageX,
+  },
+  {
+    title: "Item not as described",
+    desc: "It's different from what you agreed",
+    icon: ShieldAlert,
+  },
+  { title: "Damaged on arrival", desc: "It came broken or doesn't work", icon: TriangleAlert },
+  { title: "Other issue", desc: "Tell us what happened", icon: CircleHelp },
 ];
 
 /** Statuses the API accepts a dispute for. */
 const DISPUTABLE = ["Funded", "Protected", "In transit", "Inspection"];
 
 export const Route = createFileRoute("/app/disputes")({
-  head: () => ({ meta: [{ title: "Dispute Center — ZUNO" }] }),
-  validateSearch: (s: Record<string, unknown>): { tx?: string } => ({ tx: typeof s.tx === "string" ? s.tx : undefined }),
+  head: () => ({ meta: [{ title: "Disputes — ZUNO" }] }),
+  validateSearch: (s: Record<string, unknown>): { tx?: string } => ({
+    tx: typeof s.tx === "string" ? s.tx : undefined,
+  }),
   component: BuyerDisputes,
 });
 
@@ -38,7 +81,6 @@ function BuyerDisputes() {
   const { tx } = Route.useSearch();
   return (
     <Disputes
-      backTo="/app"
       helpTo="/help"
       threadBase="/app/dispute"
       emptyOrdersLabel="No paid orders to report"
@@ -49,18 +91,16 @@ function BuyerDisputes() {
 }
 
 export function Disputes({
-  backTo,
   helpTo,
   threadBase,
   emptyOrdersLabel,
   reasons,
   presetTx,
 }: {
-  backTo: string;
   helpTo: string;
   threadBase: string;
   emptyOrdersLabel: string;
-  reasons: { title: string; desc: string }[];
+  reasons: DisputeReason[];
   presetTx?: string;
 }) {
   const { data: disputes, isLoading } = useDisputes();
@@ -84,7 +124,8 @@ export function Disputes({
 
   const handleSubmit = async () => {
     if (!transactionId || !openReason) return toast.error("Select the order.");
-    if (description.trim().length < 20) return toast.error("Describe what happened in at least 20 characters.");
+    if (description.trim().length < 20)
+      return toast.error("Describe what happened in at least 20 characters.");
     setBusy(true);
     try {
       const d = await createDispute.mutateAsync({ transactionId, reason: openReason, description });
@@ -92,7 +133,9 @@ export function Disputes({
         try {
           await disputesService.uploadEvidence(d.id, file, "photo");
         } catch {
-          toast.error("Dispute filed, but the evidence upload failed. Add it from the dispute page.");
+          toast.error(
+            "Dispute filed, but the evidence upload failed. Add it from the dispute page.",
+          );
         }
       }
       toast.success("Dispute filed. Our team will review it.");
@@ -105,126 +148,124 @@ export function Disputes({
   };
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <TopBar title="Dispute Center" back={backTo} />
+    <Page title="Disputes">
+      <Notice icon={Lock}>
+        When you report a problem, the money stays in the vault until it's settled.
+      </Notice>
 
-      <div className="px-4 sm:px-6 pt-4 pb-8">
-        <div className="rounded-3xl border border-destructive/30 bg-destructive/10 p-5">
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-destructive/20 text-destructive">
-              <AlertTriangle className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-semibold">We're here to help</p>
-              <p className="text-xs text-muted-foreground">Funds stay locked in escrow until it's resolved.</p>
-            </div>
-          </div>
+      {isLoading ? (
+        <div className="mt-8">
+          <ListSkeleton rows={1} />
         </div>
+      ) : (
+        !!disputes?.length && (
+          <>
+            <Heading>Your disputes</Heading>
+            <ul className="mt-2">
+              {disputes.map((d) => {
+                const deal = txs?.find((t) => t.id === d.transactionId);
+                const open = isOpenDispute(d);
+                return (
+                  <li key={d.id}>
+                    <Link
+                      to={`${threadBase}/$id` as never}
+                      params={{ id: d.id } as never}
+                      className="-mx-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 rounded-[16px] px-3 py-4 transition-colors hover:bg-surface-2/70 sm:gap-4"
+                    >
+                      <Circle icon={TriangleAlert} tone={open ? "red" : "plain"} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] font-semibold">
+                          {deal?.item ?? `Deal ${d.transactionId}`}
+                        </span>
+                        <span className="block text-[13px] leading-snug text-muted-foreground">
+                          <span className="inline-block first-letter:uppercase">{d.reason}</span>
+                          {d.createdAt && ` · ${displayDate(d.createdAt)}`}
+                        </span>
+                      </span>
+                      <Tag tone={open ? "red" : "plain"}>
+                        {d.status === "under_review" ? "With ZUNO" : open ? "Open" : "Settled"}
+                      </Tag>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )
+      )}
 
-        <p className="mt-6 text-xs font-bold tracking-[0.18em] text-muted-foreground">OPEN A DISPUTE</p>
-        <div className="mt-3 space-y-3">
-          {reasons.map((r) => (
-            <Card key={r.title} icon={FileText} title={r.title} desc={r.desc} onClick={() => setOpenReason(r.title)} />
-          ))}
-        </div>
+      <Heading>What went wrong?</Heading>
+      <ul className="mt-2">
+        {reasons.map((r) => (
+          <ListRow
+            key={r.title}
+            icon={r.icon}
+            label={r.title}
+            note={r.desc}
+            onClick={() => setOpenReason(r.title)}
+          />
+        ))}
+      </ul>
 
-        <Dialog open={openReason !== null} onOpenChange={(open) => !open && setOpenReason(null)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{openReason}</DialogTitle>
-              <DialogDescription>Select the order and tell us what happened.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3">
-              <Select value={transactionId} onValueChange={setTransactionId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select an order" />
-                </SelectTrigger>
-                <SelectContent>
-                  {orderOptions.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-muted-foreground">{emptyOrdersLabel}</div>
-                  ) : (
-                    orderOptions.map((o) => (
-                      <SelectItem key={o.id} value={o.id}>
-                        {o.label}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
+      <Dialog open={openReason !== null} onOpenChange={(open) => !open && setOpenReason(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{openReason}</DialogTitle>
+            <DialogDescription>Choose the deal and tell us what happened.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Select value={transactionId} onValueChange={setTransactionId}>
+              <SelectTrigger aria-label="Deal" className={inputClass + " h-auto"}>
+                <SelectValue placeholder="Choose a deal" />
+              </SelectTrigger>
+              <SelectContent>
+                {orderOptions.length === 0 ? (
+                  <div className="px-3 py-2 text-[14px] text-muted-foreground">
+                    {emptyOrdersLabel}
+                  </div>
+                ) : (
+                  orderOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.label}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+            <Field label="What happened?" hint="At least 20 characters">
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what happened (at least 20 characters)…"
                 rows={4}
-                className="w-full rounded-2xl border border-border/60 bg-input p-3 text-sm outline-none placeholder:text-muted-foreground focus:border-gold/50"
+                className={inputClass}
               />
-              <label className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border text-xs font-semibold text-muted-foreground hover:border-gold/50 hover:text-gold">
-                <Upload className="h-3.5 w-3.5" /> {file ? file.name : "Attach a photo or PDF (optional)"}
-                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              </label>
-            </div>
-            <DialogFooter>
-              <button
-                onClick={handleSubmit}
-                disabled={busy}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-gold text-sm font-semibold text-gold-foreground shadow-gold disabled:opacity-60"
-              >
-                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                Submit Dispute
-              </button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </Field>
+            <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-surface-2 px-5 text-[14px] font-semibold focus-within:ring-2 focus-within:ring-ring hover:opacity-80">
+              <Paperclip className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="truncate">{file ? file.name : "Add a photo or PDF (optional)"}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="sr-only"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </div>
+          <DialogFooter>
+            <button type="button" onClick={handleSubmit} disabled={busy} className={wideGold}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              Send report
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-        <p className="mt-6 text-xs font-bold tracking-[0.18em] text-muted-foreground">YOUR DISPUTES</p>
-        <div className="mt-3 space-y-3">
-          {isLoading && <ListSkeleton rows={1} />}
-          {!isLoading && (disputes?.length ?? 0) === 0 && (
-            <EmptyState icon={AlertTriangle} title="No disputes" description="Filed disputes will show up here." />
-          )}
-          {!isLoading &&
-            disputes?.map((d) => (
-              <Link
-                key={d.id}
-                to={`${threadBase}/$id` as never}
-                params={{ id: d.id } as never}
-                className="block rounded-3xl border border-border/40 bg-surface p-4"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="font-mono text-xs font-bold">#{d.transactionId}</p>
-                  <span className="rounded-full border border-destructive/30 bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold capitalize text-destructive">
-                    {d.status.replace("_", " ")}
-                  </span>
-                </div>
-                <p className="mt-2 text-sm font-semibold capitalize">{d.reason}</p>
-                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                  Reported {new Date(d.createdAt).toLocaleDateString("en-GB")} · {d.description}
-                </p>
-                <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-gold">
-                  <MessageCircle className="h-3.5 w-3.5" /> Open chat & offers
-                </p>
-              </Link>
-            ))}
-        </div>
-        <Link to={helpTo as never} className="mt-6 block text-center text-xs text-muted-foreground underline">
-          Need help? Contact support
+      <p className="mt-10 text-[14px] text-muted-foreground">
+        Need help first?{" "}
+        <Link to={helpTo as never} className={textLink + " text-foreground"}>
+          Contact support
         </Link>
-      </div>
-    </div>
-  );
-}
-
-function Card({ icon: Icon, title, desc, onClick }: { icon: typeof FileText; title: string; desc: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="flex w-full items-center gap-3 rounded-2xl border border-border/40 bg-surface p-4 text-left transition-colors hover:border-gold/30">
-      <span className="grid h-10 w-10 place-items-center rounded-2xl bg-surface-2 text-gold">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="flex-1">
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="text-xs text-muted-foreground">{desc}</p>
-      </div>
-    </button>
+      </p>
+    </Page>
   );
 }

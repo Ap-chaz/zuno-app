@@ -3,10 +3,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Mail, Lock, Eye, EyeOff, Phone, User, Loader2 } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
-import { TopBar } from "@/components/zuno/TopBar";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
+import { AuthShell, SubmitButton, TextField } from "@/components/site/page/AuthShell";
+import photo from "@/assets/pages/taping-parcel.webp";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/hooks/useAuth";
 import type { ZunoRole } from "@/types/models";
@@ -51,7 +51,13 @@ function Signup() {
 
   const onSubmit = async (values: SignupForm) => {
     try {
-      await signup({ name: values.name, email: values.email, phone: values.phone, password: values.password, role });
+      await signup({
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+        password: values.password,
+        role,
+      });
       navigate({ to: "/auth/verify" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't create your account. Try again.");
@@ -59,12 +65,18 @@ function Signup() {
   };
 
   return (
-    <PhoneFrame>
-      <TopBar title="Sign Up" back="/" />
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-1 flex-col gap-3 px-6 pt-6">
-        <p className="text-xs font-bold tracking-[0.2em] text-accent">CREATE ACCOUNT</p>
-
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-surface p-1" role="radiogroup" aria-label="Account type">
+    <AuthShell title="Create your account" back="/" photo={photo}>
+      <form
+        method="post"
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className="flex flex-col gap-5"
+      >
+        <div
+          className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1"
+          role="radiogroup"
+          aria-label="Account type"
+        >
           {(["buyer", "seller"] as const).map((r) => (
             <button
               key={r}
@@ -72,8 +84,10 @@ function Signup() {
               role="radio"
               aria-checked={role === r}
               onClick={() => setRole(r)}
-              className={`h-11 rounded-xl text-sm font-semibold transition-colors ${
-                role === r ? "bg-gradient-gold text-gold-foreground shadow-gold" : "text-muted-foreground"
+              className={`h-12 rounded-full text-[16px] font-medium transition-colors ${
+                role === r
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {r === "buyer" ? "I'm a buyer" : "I'm a seller"}
@@ -81,12 +95,30 @@ function Signup() {
           ))}
         </div>
 
-        <Field icon={User} placeholder="Full Name" autoComplete="name" error={errors.name?.message} {...register("name")} />
-        <Field icon={Phone} placeholder="Phone Number" type="tel" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />
-        <Field icon={Mail} placeholder="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
-        <Field
-          icon={Lock}
-          placeholder="Password"
+        <TextField
+          label="Full name"
+          autoComplete="name"
+          error={errors.name?.message}
+          {...register("name")}
+        />
+        <TextField
+          label="Phone number"
+          placeholder="0712 345 678"
+          type="tel"
+          autoComplete="tel"
+          error={errors.phone?.message}
+          {...register("phone")}
+        />
+        <TextField
+          label="Email"
+          type="email"
+          autoComplete="email"
+          error={errors.email?.message}
+          {...register("email")}
+        />
+        <TextField
+          label="Password"
+          placeholder="At least 8 characters"
           type={showPassword ? "text" : "password"}
           autoComplete="new-password"
           error={errors.password?.message}
@@ -103,11 +135,13 @@ function Signup() {
           {...register("password")}
         />
 
-        <label className="mt-2 flex items-start gap-2 text-xs text-muted-foreground">
+        <label className="flex items-start gap-3 text-[15px] leading-[1.5] text-muted-foreground">
           <Checkbox
             checked={agree === true}
-            onCheckedChange={(checked) => setValue("agree", (checked === true) as true, { shouldValidate: true })}
-            className="mt-0.5 border-gold data-[state=checked]:bg-gold data-[state=checked]:text-gold-foreground"
+            onCheckedChange={(checked) =>
+              setValue("agree", (checked === true) as true, { shouldValidate: true })
+            }
+            className="mt-0.5 h-5 w-5 rounded-[5px] border-foreground data-[state=checked]:bg-foreground data-[state=checked]:text-background"
           />
           <span>
             By creating an account, you agree to our{" "}
@@ -116,7 +150,7 @@ function Signup() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="font-semibold text-gold underline underline-offset-2"
+              className="font-medium text-foreground underline underline-offset-4 hover:opacity-70"
             >
               Terms of Service
             </Link>{" "}
@@ -126,57 +160,28 @@ function Signup() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="font-semibold text-gold underline underline-offset-2"
+              className="font-medium text-foreground underline underline-offset-4 hover:opacity-70"
             >
               Privacy Policy
             </Link>
           </span>
         </label>
-        {errors.agree && <p className="-mt-1 text-xs text-destructive">{errors.agree.message}</p>}
+        {errors.agree && (
+          <p className="-mt-2 text-[14px] text-destructive">{errors.agree.message}</p>
+        )}
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="mt-4 flex h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-gold text-base font-semibold text-gold-foreground shadow-gold transition-opacity disabled:opacity-60"
-        >
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          Continue
-        </button>
+        <SubmitButton busy={isSubmitting}>Continue</SubmitButton>
 
-        <p className="mt-auto pb-8 pt-6 text-center text-sm text-muted-foreground">
+        <p className="mt-2 text-center text-muted-foreground">
           Already have an account?{" "}
-          <Link to="/auth/login" className="font-semibold text-gold">
-            Log in
+          <Link
+            to="/auth/login"
+            className="font-medium text-foreground underline underline-offset-4 hover:opacity-70"
+          >
+            Sign in
           </Link>
         </p>
       </form>
-    </PhoneFrame>
+    </AuthShell>
   );
 }
-
-interface FieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  icon: typeof Mail;
-  trailing?: React.ReactNode;
-  error?: string;
-}
-
-const Field = ({ icon: Icon, trailing, error, ...inputProps }: FieldProps) => {
-  return (
-    <div>
-      <label
-        className={`flex h-14 items-center gap-3 rounded-2xl border bg-input px-4 transition-colors focus-within:border-gold/50 ${
-          error ? "border-destructive/60" : "border-border/60"
-        }`}
-      >
-        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <input
-          {...inputProps}
-          aria-invalid={Boolean(error)}
-          className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-        {trailing}
-      </label>
-      {error && <p className="mt-1 pl-1 text-xs text-destructive">{error}</p>}
-    </div>
-  );
-};

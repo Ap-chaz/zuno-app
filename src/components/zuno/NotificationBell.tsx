@@ -7,8 +7,8 @@ export function NotificationBell({ to }: { to: "/app/notifications" | "/seller/n
   const { data: unread = 0 } = useUnreadNotificationCount();
   return (
     <Link to={to} aria-label={unread ? `${unread} unread notifications` : "Notifications"}
-      className="relative grid h-10 w-10 place-items-center rounded-full bg-surface transition-colors hover:bg-surface-2">
-      <Bell className="h-5 w-5 text-gold" />
+      className="relative grid h-12 w-12 place-items-center rounded-full bg-surface-2 transition-opacity hover:opacity-80">
+      <Bell className="h-5 w-5" />
       {unread > 0 && (
         <span className="absolute -right-1 -top-1 grid min-w-[18px] place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-[18px] text-white">
           {unread > 9 ? "9+" : unread}

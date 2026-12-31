@@ -21,7 +21,7 @@ export function SellerKycBanner() {
 
   if (status === "pending") {
     return (
-      <div className="mx-5 mt-4 flex items-center gap-3 rounded-2xl border border-gold/30 bg-gold/5 p-3 sm:p-4 lg:mx-0">
+      <div className="mt-6 flex items-center gap-3 rounded-[20px] bg-surface-2 p-3 sm:p-4">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold/15 text-gold">
           <Clock className="h-5 w-5" />
         </span>
@@ -34,7 +34,7 @@ export function SellerKycBanner() {
   }
 
   return (
-    <div className="mx-5 mt-4 flex items-center gap-3 rounded-2xl border border-gold/40 bg-gold/5 p-3 sm:p-4 lg:mx-0">
+    <div className="mt-6 flex items-center gap-3 rounded-[20px] bg-surface-2 p-3 sm:p-4">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold sm:h-11 sm:w-11 sm:rounded-2xl">
         <ShieldCheck className="h-5 w-5" />
       </span>

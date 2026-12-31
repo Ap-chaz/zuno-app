@@ -16,12 +16,12 @@ import { SiteNav } from "@/components/site/SiteNav";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { WhatsAppFloat } from "@/components/site/WhatsAppFloat";
 import { Toaster } from "@/components/ui/sonner";
-import { AuthProvider } from "@/hooks/useAuth";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { LanguageProvider } from "@/hooks/useLanguage";
 import { isDashboardRoute } from "@/components/zuno/ThemeToggle";
 import zunoLogo from "@/assets/zuno-logo-new.png";
 
-// Route prefixes that render their own chrome (PhoneFrame/BottomNav, admin
+// Route prefixes that render their own chrome (PhoneFrame, admin
 // shell, auth screens) and should NOT get the marketing SiteNav/SiteFooter.
 const APP_PREFIXES = ["/app", "/auth", "/seller", "/admin"];
 // Standalone app-native screens (own TopBar/PhoneFrame) that live outside
@@ -145,7 +145,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -153,8 +153,7 @@ function RootShell({ children }: { children: ReactNode }) {
               var isDashboard=/^\\/(app|seller|admin)(\\/|$)/.test(location.pathname);
               if(!isDashboard)return;
               var t=localStorage.getItem('zuno-theme');
-              var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;
-              if(d){document.documentElement.classList.add('dark');}
+              if(t==='dark'){document.documentElement.classList.add('dark');}
             }catch(e){}})();`,
           }}
         />
@@ -163,6 +162,7 @@ function RootShell({ children }: { children: ReactNode }) {
       <body>
         <div
           id="zuno-splash"
+          suppressHydrationWarning
           style={{
             display: "none",
             position: "fixed",
@@ -220,37 +220,38 @@ function ThemeRouteSync({ pathname }: { pathname: string }) {
       return;
     }
     const saved = window.localStorage.getItem("zuno-theme");
-    const wantsDark = saved
-      ? saved === "dark"
-      : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    root.classList.toggle("dark", wantsDark);
+    root.classList.toggle("dark", saved === "dark");
   }, [pathname]);
 
   return null;
 }
 
+/** Public pages get the website header and footer. Help belongs to the app once you're signed in. */
+function PageFrame({ pathname }: { pathname: string }) {
+  const { user } = useAuth();
+  if (isAppRoute(pathname) || (pathname === "/help" && user)) return <Outlet />;
+  return (
+    <div className="zuno-public flex min-h-screen flex-col">
+      <SiteNav />
+      <main className="flex-1">
+        <Outlet />
+      </main>
+      <SiteFooter />
+      <WhatsAppFloat />
+    </div>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const showMarketingChrome = !isAppRoute(pathname);
 
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <LanguageProvider>
           <ThemeRouteSync pathname={pathname} />
-          {showMarketingChrome ? (
-            <div className="flex min-h-screen flex-col">
-              <SiteNav />
-              <main className="flex-1">
-                <Outlet />
-              </main>
-              <SiteFooter />
-              <WhatsAppFloat />
-            </div>
-          ) : (
-            <Outlet />
-          )}
+          <PageFrame pathname={pathname} />
           <Toaster position="top-center" richColors closeButton />
         </LanguageProvider>
       </AuthProvider>

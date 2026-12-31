@@ -1,21 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Disputes } from "./app.disputes";
+import { CircleHelp, PackageCheck, Undo2 } from "lucide-react";
+import { Disputes, type DisputeReason } from "./app.disputes";
 
 export const Route = createFileRoute("/seller/disputes")({
-  head: () => ({ meta: [{ title: "Dispute Center — ZUNO Seller" }] }),
+  head: () => ({ meta: [{ title: "Disputes — ZUNO Seller" }] }),
   component: SellerDisputes,
 });
 
-const SELLER_REASONS = [
-  { title: "Buyer disputes a delivered item", desc: "You have proof of delivery, but the buyer claims otherwise" },
-  { title: "Unfair return or refund request", desc: "A buyer is requesting a refund you don't believe is valid" },
-  { title: "Other issue", desc: "Tell us what happened" },
+const SELLER_REASONS: DisputeReason[] = [
+  {
+    title: "Buyer disputes a delivered item",
+    desc: "You can prove it was delivered, but the buyer says otherwise",
+    icon: PackageCheck,
+  },
+  {
+    title: "Unfair return or refund request",
+    desc: "The buyer wants money back and you don't agree",
+    icon: Undo2,
+  },
+  { title: "Other issue", desc: "Tell us what happened", icon: CircleHelp },
 ];
 
 function SellerDisputes() {
   return (
     <Disputes
-      backTo="/seller"
       helpTo="/seller/help"
       threadBase="/seller/dispute"
       emptyOrdersLabel="No open orders to report"

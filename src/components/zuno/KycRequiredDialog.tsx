@@ -33,7 +33,8 @@ export function KycRequiredDialog({
   const navigate = useNavigate();
 
   const handleVerify = () => {
-    const intent = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/seller";
+    const intent =
+      typeof window !== "undefined" ? window.location.pathname + window.location.search : "/seller";
     setKycIntent(intent);
     navigate({ to: "/auth/kyc", search: { redirect: intent } as never });
   };
@@ -42,17 +43,19 @@ export function KycRequiredDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="max-w-md">
         <AlertDialogHeader>
-          <div className="mx-auto mb-2 grid h-14 w-14 place-items-center rounded-2xl bg-gold/15 text-gold sm:mx-0">
-            <ShieldCheck className="h-7 w-7" />
+          <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-primary text-gold-foreground sm:mx-0">
+            <ShieldCheck className="h-5 w-5" />
           </div>
           <AlertDialogTitle className="text-xl">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-sm leading-relaxed">{description}</AlertDialogDescription>
+          <AlertDialogDescription className="text-[14px] leading-relaxed">
+            {description}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel className="rounded-full">{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             onClick={handleVerify}
-            className="bg-gradient-gold text-gold-foreground shadow-gold hover:opacity-90"
+            className="rounded-full bg-primary text-gold-foreground hover:bg-primary hover:opacity-85"
           >
             Verify now
           </AlertDialogAction>

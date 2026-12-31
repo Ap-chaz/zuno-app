@@ -15,6 +15,14 @@ const MOCK_TRANSACTIONS: Transaction[] = seedTransactions.map((t) => ({
   sellerId: seedSellers.find((s) => s.name === t.seller)?.id ?? t.seller.toLowerCase().replace(/\s+/g, "-"),
 }));
 
+/** The API needs a tracking number, a receipt photo, or both. */
+export interface ShippingProof {
+  trackingNumber?: string;
+  receipt?: File;
+  courierName?: string;
+  notes?: string;
+}
+
 export const ACTIVE_STATUSES: TxStatus[] = ["Pending", "Funded", "Protected", "In transit", "Inspection", "Disputed"];
 
 export function formatCurrency(amount: number, currency: Transaction["currency"] = "KES"): string {
@@ -154,11 +162,20 @@ export const transactionsService = {
   // ── Real lifecycle actions (each is validated and authorised by the API) ──
 
   /** Seller: hand the item over for delivery. */
-  async ship(id: string, input: { trackingNumber: string; courierName?: string; notes?: string }): Promise<void> {
+  async ship(id: string, input: ShippingProof): Promise<void> {
     if (env.useMockApi) {
       const found = MOCK_TRANSACTIONS.find((t) => t.id === id);
       if (found) found.status = "In transit";
       return mockResolve<void>(undefined);
+    }
+    if (input.receipt) {
+      const form = new FormData();
+      form.append("receipt", input.receipt);
+      if (input.trackingNumber) form.append("tracking_number", input.trackingNumber);
+      if (input.courierName) form.append("courier_name", input.courierName);
+      if (input.notes) form.append("shipping_notes", input.notes);
+      await apiClient.postForm(`/transactions/${id}/ship`, form);
+      return;
     }
     await apiClient.post(`/transactions/${id}/ship`, {
       tracking_number: input.trackingNumber,

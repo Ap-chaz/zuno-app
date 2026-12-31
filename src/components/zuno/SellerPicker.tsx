@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Search } from "lucide-react";
+import { inputClass } from "@/components/zuno/dash/ui";
 import { useSeller, useSellerPicker } from "@/hooks/queries/useSellers";
 import type { Seller } from "@/types/models";
 
@@ -10,7 +11,13 @@ import type { Seller } from "@/types/models";
  * directory); verified ones carry a tick. Works with a preset seller id
  * (from /app/new-escrow?seller=...).
  */
-export function SellerPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function SellerPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+}) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [open, setOpen] = useState(false);
@@ -38,7 +45,11 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
   }, []);
 
   const { data: results, isFetching } = useSellerPicker(debounced);
-  const { data: fetched, isLoading: loadingSelected, isError: selectedFailed } = useSeller(value || undefined);
+  const {
+    data: fetched,
+    isLoading: loadingSelected,
+    isError: selectedFailed,
+  } = useSeller(value || undefined);
   const selected = chosen && chosen.id === value ? chosen : fetched;
 
   // A preset seller that can't be loaded (not bookable any more) must not stay selected.
@@ -76,17 +87,19 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
   // A seller is chosen: show them as a card with a way to change.
   if (value && (selected || loadingSelected)) {
     return (
-      <div className="flex h-12 items-center gap-3 rounded-2xl border border-border/60 bg-input px-4">
+      <div className="flex min-h-[52px] items-center gap-3 rounded-[12px] border border-foreground/25 px-4">
         {selected ? (
           <>
             <Avatar s={selected} />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+            <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
               {selected.name}
-              {selected.verified ? <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified" /> : null}
+              {selected.verified ? (
+                <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified" />
+              ) : null}
             </span>
           </>
         ) : (
-          <span className="flex flex-1 items-center gap-2 text-sm text-muted-foreground">
+          <span className="flex flex-1 items-center gap-2 text-[15px] text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading seller…
           </span>
         )}
@@ -97,7 +110,7 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
             setChosen(null);
             setOpen(true);
           }}
-          className="shrink-0 text-xs font-semibold text-gold hover:underline"
+          className="min-h-10 shrink-0 text-[14px] font-semibold underline underline-offset-4"
         >
           Change
         </button>
@@ -109,14 +122,15 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
   return (
     <div ref={wrapRef} className="relative">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
         <input
           role="combobox"
           aria-expanded={open}
           aria-controls="seller-picker-list"
           aria-autocomplete="list"
           autoComplete="off"
-          className="h-12 w-full rounded-2xl border border-border/60 bg-input pl-11 pr-10 text-sm outline-none focus:border-gold/50"
+          aria-label="Seller"
+          className={inputClass + " pl-12 pr-11"}
           placeholder="Search for the seller by name"
           value={query}
           onChange={(e) => {
@@ -126,17 +140,19 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
         />
-        {isFetching && <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+        {isFetching && (
+          <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+        )}
       </div>
 
       {open && (
         <ul
           id="seller-picker-list"
           role="listbox"
-          className="absolute z-20 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-border/60 bg-surface p-1 shadow-card"
+          className="absolute z-20 mt-2 max-h-72 w-full overflow-y-auto rounded-[16px] border border-border bg-background p-1.5 shadow-lg"
         >
           {list.length === 0 && !isFetching && (
-            <li className="px-4 py-3 text-sm text-muted-foreground">
+            <li className="px-3 py-3 text-[14px] text-muted-foreground">
               {debounced ? `No seller found for “${debounced}”.` : "No sellers available yet."}
             </li>
           )}
@@ -150,22 +166,26 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
                 e.preventDefault();
                 pick(s);
               }}
-              className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 ${i === active ? "bg-surface-2" : ""}`}
+              className={`flex cursor-pointer items-center gap-3 rounded-[12px] px-3 py-2.5 ${i === active ? "bg-surface-2" : ""}`}
             >
               <Avatar s={s} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
+                <p className="truncate text-[15px] font-semibold">
                   {s.name}
-                  {s.verified ? <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified" /> : null}
+                  {s.verified ? (
+                    <Check className="ml-1 inline h-3.5 w-3.5 text-gold" aria-label="Verified" />
+                  ) : null}
                 </p>
-                <p className="truncate text-[11px] text-muted-foreground">
+                <p className="truncate text-[13px] text-muted-foreground">
                   {s.deals} completed {s.deals === 1 ? "deal" : "deals"}
                 </p>
               </div>
             </li>
           ))}
           {list.length >= 10 && (
-            <li className="px-4 py-2 text-[11px] text-muted-foreground">Showing the first 10. Type more of the name to narrow down.</li>
+            <li className="px-3 py-2 text-[13px] text-muted-foreground">
+              Showing the first 10. Type more of the name to narrow down.
+            </li>
           )}
         </ul>
       )}
@@ -176,8 +196,8 @@ export function SellerPicker({ value, onChange }: { value: string; onChange: (id
 function Avatar({ s }: { s: Seller }) {
   return (
     <span
-      className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white"
-      style={{ backgroundColor: s.color }}
+      aria-hidden
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-[12px] font-semibold"
     >
       {s.initials}
     </span>

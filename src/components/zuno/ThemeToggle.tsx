@@ -16,9 +16,8 @@ export function isDashboardRoute(pathname: string): boolean {
 
 function getInitial(): Theme {
   if (typeof window === "undefined") return "light";
-  const saved = window.localStorage.getItem("zuno-theme") as Theme | null;
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  // Light like the website, unless the person has switched to dark.
+  return window.localStorage.getItem("zuno-theme") === "dark" ? "dark" : "light";
 }
 
 function getInitialFromDom(): Theme {
@@ -61,9 +60,9 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       type="button"
       onClick={toggle}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className={`grid h-10 w-10 place-items-center rounded-full border border-border/60 bg-surface text-foreground transition-colors hover:bg-surface-2 ${className}`}
+      className={`grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-foreground transition-colors hover:opacity-80 ${className}`}
     >
-      {isDark ? <Sun className="h-4 w-4 text-gold" /> : <Moon className="h-4 w-4 text-gold" />}
+      {isDark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
     </button>
   );
 }

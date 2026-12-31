@@ -3,10 +3,10 @@ import { createFileRoute, Link, useNavigate, useRouter, useSearch } from "@tanst
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Mail, Lock, Eye, EyeOff, Fingerprint, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Fingerprint, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { TopBar } from "@/components/zuno/TopBar";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
+import { AuthShell, SubmitButton, TextField } from "@/components/site/page/AuthShell";
+import photo from "@/assets/for-buyers-slide-1.jpg";
 import { homeFor } from "@/lib/zuno-role";
 import { ApiError } from "@/lib/api/client";
 import { authService } from "@/services/auth.service";
@@ -63,13 +63,21 @@ function Login() {
     } catch (err) {
       if (err instanceof ApiError && err.code === "PHONE_NOT_VERIFIED") {
         // The API just sent a fresh code to the account.
-        authService.setPendingPhone((err.data?.phone as string | undefined) ?? (values.identifier.includes("@") ? null : values.identifier.trim()));
-        authService.setPendingEmail((err.data?.email as string | undefined) ?? (values.identifier.includes("@") ? values.identifier.trim() : null));
+        authService.setPendingPhone(
+          (err.data?.phone as string | undefined) ??
+            (values.identifier.includes("@") ? null : values.identifier.trim()),
+        );
+        authService.setPendingEmail(
+          (err.data?.email as string | undefined) ??
+            (values.identifier.includes("@") ? values.identifier.trim() : null),
+        );
         toast.info("Enter the verification code sent to your email to continue.");
         navigate({ to: "/auth/verify" });
         return;
       }
-      toast.error(err instanceof Error ? err.message : "Couldn't log in. Check your details and try again.");
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't log in. Check your details and try again.",
+      );
     }
   };
 
@@ -99,43 +107,48 @@ function Login() {
   };
 
   return (
-    <PhoneFrame>
-      <TopBar title="Log In" back="/" />
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-1 flex-col px-6 pt-6">
+    <AuthShell title="Welcome back" back="/" photo={photo} photoPosition="60% 30%">
+      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col">
         {redirect && (
-          <div className="mb-4 rounded-2xl border border-gold/30 bg-gold/5 p-3 text-xs text-muted-foreground">
-            Log in with your <span className="font-semibold text-foreground">Buyer account</span> to continue creating the Protected Deal.
+          <div className="mb-6 rounded-[14px] bg-surface-2 p-4 text-[15px] text-muted-foreground">
+            Log in with your <span className="font-semibold text-foreground">Buyer account</span> to
+            continue creating the Protected Deal.
           </div>
         )}
-        <Field icon={Mail} placeholder="Phone Number or Email" autoComplete="username" error={errors.identifier?.message} {...register("identifier")} />
-        <div className="h-4" />
-        <Field
-          icon={Lock}
-          placeholder="Password"
+        <TextField
+          label="Phone number or email"
+          autoComplete="username"
+          error={errors.identifier?.message}
+          {...register("identifier")}
+        />
+        <div className="h-5" />
+        <TextField
+          label="Password"
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           error={errors.password?.message}
           trailing={
-            <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"} className="text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="text-muted-foreground"
+            >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           }
           {...register("password")}
         />
-        <Link to="/auth/forgot" className="mt-3 self-end text-xs font-medium text-gold">
-          Forgot Password?
+        <Link
+          to="/auth/forgot"
+          className="mb-8 mt-3 self-end py-1 text-[15px] font-medium text-foreground underline underline-offset-4 hover:opacity-70"
+        >
+          Forgot password?
         </Link>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="mt-8 flex h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-gold text-base font-semibold text-gold-foreground shadow-gold transition-opacity disabled:opacity-60"
-        >
-          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          Log In
-        </button>
+        <SubmitButton busy={isSubmitting}>Sign in</SubmitButton>
 
-        <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+        <div className="my-5 flex items-center gap-3 text-[14px] text-muted-foreground">
           <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
         </div>
 
@@ -143,42 +156,26 @@ function Login() {
           type="button"
           onClick={handleBiometrics}
           disabled={isVerifyingBiometric}
-          className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-border bg-surface/60 text-base font-semibold transition-colors hover:bg-surface-2 disabled:opacity-60"
+          className="flex h-14 items-center justify-center gap-2 rounded-full border border-border text-[16px] font-medium transition-colors hover:bg-surface-2 disabled:opacity-60"
         >
-          {isVerifyingBiometric ? <Loader2 className="h-5 w-5 animate-spin text-gold" /> : <Fingerprint className="h-5 w-5 text-gold" />}
-          Continue with Biometrics
+          {isVerifyingBiometric ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : (
+            <Fingerprint className="h-5 w-5" />
+          )}
+          Use fingerprint or face
         </button>
 
-        <p className="mt-auto pb-8 pt-10 text-center text-sm text-muted-foreground">
-          Don't have an account?{" "}
-          <Link to="/auth/signup" className="font-semibold text-gold">
-            Sign up
+        <p className="mt-8 text-center text-muted-foreground">
+          New to ZUNO?{" "}
+          <Link
+            to="/auth/signup"
+            className="font-medium text-foreground underline underline-offset-4 hover:opacity-70"
+          >
+            Create an account
           </Link>
         </p>
       </form>
-    </PhoneFrame>
+    </AuthShell>
   );
 }
-
-interface FieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  icon: typeof Mail;
-  trailing?: React.ReactNode;
-  error?: string;
-}
-
-const Field = ({ icon: Icon, trailing, error, ...inputProps }: FieldProps) => {
-  return (
-    <div>
-      <label
-        className={`flex h-14 items-center gap-3 rounded-2xl border bg-input px-4 transition-colors focus-within:border-gold/50 ${
-          error ? "border-destructive/60" : "border-border/60"
-        }`}
-      >
-        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <input {...inputProps} aria-invalid={Boolean(error)} className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
-        {trailing}
-      </label>
-      {error && <p className="mt-1 pl-1 text-xs text-destructive">{error}</p>}
-    </div>
-  );
-};

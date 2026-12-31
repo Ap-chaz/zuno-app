@@ -9,7 +9,7 @@ export function EscrowFlowDiagram() {
     {
       icon: Wallet,
       title: "Buyer pays into the vault",
-      body: "Buyer pays into ZUNO via bank transfer, card, or mobile money. The money lands in a segregated escrow account — not the seller's.",
+      body: "Buyer pays into ZUNO by M-Pesa. The money lands in a segregated escrow account — not the seller's.",
     },
     {
       icon: ShieldCheck,
