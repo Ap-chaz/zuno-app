@@ -39,3 +39,5 @@ two unofficial write-ups on Refero Styles (Wise and Wise Design).
 
 - Text sizes (these replace any bigger ones above): balance 28px, page title 24px, section title 18px, card and row names 15 to 16px, details 13 to 14px, smallest 12px. Typing boxes stay 16px, or iPhones zoom in.
 - Home starts with one outlined panel (`HomePanel`): balance with an eye beside its label, then shortcuts under a thin line, like Safaricom My OneApp. Four across on phones. On bigger screens the first one becomes the gold button beside the balance.
+- Admin pages use `AdminPage` from `src/components/zuno/dash/admin.tsx`; `AdminGate` adds the frame and side menu. Anything serious (money, suspending, sending to everyone) asks first with `AskDialog`, never the browser's own pop-ups.
+- Charts: one dark colour, thin bars, no gold (too faint on white), with the numbers available as text.

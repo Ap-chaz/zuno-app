@@ -1,16 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { LogOut, Mail, Check, Loader2, Clock } from "lucide-react";
+import { useState } from "react";
+import { LifeBuoy, Mail } from "lucide-react";
 import { toast } from "sonner";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
-import { TopBar } from "@/components/zuno/TopBar";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { AdminGate } from "@/components/zuno/AdminGate";
-import { adminLogout } from "@/lib/admin-auth";
-import { useSupportTickets, useResolveSupportTicket } from "@/hooks/queries/useSupport";
+import { AdminPage } from "@/components/zuno/dash/admin";
+import { goldPill, softPill } from "@/components/zuno/dash/parts";
+import { Pills } from "@/components/zuno/dash/ui";
+import { useResolveSupportTicket, useSupportTickets } from "@/hooks/queries/useSupport";
 import type { SupportTicket } from "@/types/models";
 
 export const Route = createFileRoute("/admin/support")({
-  head: () => ({ meta: [{ title: "Support Tickets — ZUNO Admin" }] }),
+  head: () => ({ meta: [{ title: "Support — ZUNO Admin" }] }),
   component: () => (
     <AdminGate>
       <AdminSupport />
@@ -18,116 +19,90 @@ export const Route = createFileRoute("/admin/support")({
   ),
 });
 
+const TABS = ["Open", "Done"] as const;
+type Tab = (typeof TABS)[number];
+
 function AdminSupport() {
-  const { data: tickets, isLoading } = useSupportTickets();
-  const [tab, setTab] = useState<"open" | "resolved">("open");
-
-  const open = useMemo(() => tickets?.filter((t) => t.status === "open") ?? [], [tickets]);
-  const resolved = useMemo(() => tickets?.filter((t) => t.status === "resolved") ?? [], [tickets]);
-  const shown = tab === "open" ? open : resolved;
+  const { data: tickets, isLoading, isError, refetch } = useSupportTickets();
+  const [tab, setTab] = useState<Tab>("Open");
+  const byTab: Record<Tab, SupportTicket[]> = {
+    Open: tickets?.filter((t) => t.status === "open") ?? [],
+    Done: tickets?.filter((t) => t.status === "resolved") ?? [],
+  };
+  const shown = byTab[tab];
 
   return (
-    <PhoneFrame>
-      <TopBar
-        title="Support Tickets"
-        back="/admin"
-        right={
-          <button
-            type="button"
-            onClick={() => {
-              adminLogout();
-              window.location.reload();
-            }}
-            className="grid h-10 w-10 place-items-center rounded-xl bg-surface text-muted-foreground hover:bg-surface-2"
-            aria-label="Log out of admin"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        }
+    <AdminPage title="Support" intro="Messages from people who asked ZUNO for help.">
+      <Pills
+        label="Show"
+        items={TABS}
+        value={tab}
+        onChange={setTab}
+        count={tickets ? (t) => byTab[t].length : undefined}
       />
-
-      <div className="px-5 pt-4 pb-8">
-        <div className="mb-4 flex gap-2">
-          <TabButton active={tab === "open"} onClick={() => setTab("open")} label={`Open (${open.length})`} />
-          <TabButton active={tab === "resolved"} onClick={() => setTab("resolved")} label={`Resolved (${resolved.length})`} />
-        </div>
-
-        {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-
-        <div className="space-y-2">
-          {shown.map((t) => (
-            <TicketRow key={t.id} ticket={t} />
-          ))}
-          {!isLoading && shown.length === 0 && (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              {tab === "open" ? "No open tickets." : "No resolved tickets yet."}
-            </p>
-          )}
-        </div>
+      <div className="mt-6">
+        {isLoading ? (
+          <ListSkeleton rows={3} />
+        ) : isError ? (
+          <ErrorState description="Couldn't load the messages." onRetry={() => refetch()} />
+        ) : shown.length === 0 ? (
+          <EmptyState
+            icon={LifeBuoy}
+            title={tab === "Open" ? "No open messages" : "Nothing done yet"}
+          />
+        ) : (
+          <ul className="space-y-4">
+            {shown.map((t) => (
+              <Ticket key={t.id} ticket={t} />
+            ))}
+          </ul>
+        )}
       </div>
-    </PhoneFrame>
+    </AdminPage>
   );
 }
 
-function TabButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function Ticket({ ticket: t }: { ticket: SupportTicket }) {
+  const resolve = useResolveSupportTicket();
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`h-9 flex-1 rounded-xl text-xs font-semibold transition-colors ${
-        active ? "bg-gradient-gold text-gold-foreground" : "bg-surface text-muted-foreground"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function TicketRow({ ticket: t }: { ticket: SupportTicket }) {
-  const resolveTicket = useResolveSupportTicket();
-
-  function handleResolve() {
-    resolveTicket.mutate(t.id, {
-      onSuccess: () => toast.success("Ticket marked resolved."),
-      onError: () => toast.error("Couldn't update ticket."),
-    });
-  }
-
-  return (
-    <article className="rounded-2xl border border-border/40 bg-surface p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{t.subject}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {t.name} · {t.email}
-          </p>
-        </div>
-        <span className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-          <Clock className="h-3 w-3" /> {new Date(t.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-        </span>
+    <li className="rounded-[16px] border border-border p-4 sm:p-6">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="min-w-0 break-words text-[16px] font-semibold leading-snug tracking-[-0.015em]">
+          {t.subject}
+        </h2>
+        <time dateTime={t.createdAt} className="shrink-0 text-[13px] text-muted-foreground">
+          {new Date(t.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+        </time>
       </div>
-
-      <p className="mt-2 text-xs text-muted-foreground">{t.message}</p>
-
-      <div className="mt-3 flex gap-2">
+      <p className="mt-0.5 break-words text-[13px] text-muted-foreground">
+        {t.name} · {t.email}
+      </p>
+      <p className="mt-4 whitespace-pre-wrap break-words text-[14px] leading-relaxed">
+        {t.message}
+      </p>
+      <div className="mt-5 flex flex-wrap gap-2">
         <a
-          href={`mailto:${t.email}?subject=Re: ${encodeURIComponent(t.subject)}`}
-          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gold/10 text-xs font-semibold text-gold"
+          href={`mailto:${t.email}?subject=${encodeURIComponent(`Re: ${t.subject}`)}`}
+          className={t.status === "open" ? goldPill : softPill}
         >
-          <Mail className="h-3.5 w-3.5" /> Reply by email
+          <Mail className="h-4 w-4" aria-hidden /> Reply by email
         </a>
         {t.status === "open" && (
           <button
             type="button"
-            disabled={resolveTicket.isPending}
-            onClick={handleResolve}
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-success/15 text-xs font-semibold text-success disabled:opacity-50"
+            disabled={resolve.isPending}
+            onClick={() =>
+              resolve.mutate(t.id, {
+                onSuccess: () => toast.success("Moved to Done."),
+                onError: () => toast.error("Couldn't update this message."),
+              })
+            }
+            className={softPill}
           >
-            {resolveTicket.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-            Mark resolved
+            {resolve.isPending ? "Saving…" : "Mark as done"}
           </button>
         )}
       </div>
-    </article>
+    </li>
   );
 }

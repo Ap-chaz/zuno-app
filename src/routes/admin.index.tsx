@@ -1,12 +1,24 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ShieldCheck, AlertTriangle, Receipt, Wallet, BarChart3, Users, LogOut, Clock, TrendingUp, BadgeCheck, LifeBuoy, Bell } from "lucide-react";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
-import { TopBar } from "@/components/zuno/TopBar";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  BadgeCheck,
+  Check,
+  LifeBuoy,
+  Megaphone,
+  Receipt,
+  Store,
+  TriangleAlert,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { AdminGate } from "@/components/zuno/AdminGate";
-import { adminLogout } from "@/lib/admin-auth";
-import { useAdminMetrics } from "@/hooks/queries/useAdmin";
+import { AdminPage } from "@/components/zuno/dash/admin";
+import { Cards, HomePanel, Section, type DashCard } from "@/components/zuno/dash/parts";
+import { Figures } from "@/components/zuno/dash/ui";
+import { useAdminMetrics, useAdminPayouts } from "@/hooks/queries/useAdmin";
+import { useSupportTickets } from "@/hooks/queries/useSupport";
+import { useHideBalances } from "@/hooks/useHideBalances";
 import { formatCurrency } from "@/services/transactions.service";
-
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({ meta: [{ title: "Admin — ZUNO" }] }),
@@ -17,202 +29,126 @@ export const Route = createFileRoute("/admin/")({
   ),
 });
 
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
 function AdminHome() {
-  const { data: m } = useAdminMetrics();
-  const stats = {
-    pendingVerifications: m?.pendingKyc ?? 0,
-    openDisputes: m?.openDisputes ?? 0,
-    totalVolume: m?.inEscrow ?? 0,
-    estRevenue: m?.revenue ?? 0,
-    payoutsOwed: m?.disputed ?? 0,
-  };
+  const metrics = useAdminMetrics();
+  const payouts = useAdminPayouts();
+  const support = useSupportTickets();
+  const { mask } = useHideBalances();
+  const m = metrics.data;
+
+  const stuck =
+    payouts.data?.filter((p) => p.status === "FAILED" || p.status === "NEEDS_REVIEW") ?? [];
+  const tickets = support.data?.filter((t) => t.status === "open") ?? [];
+  // A failed request must never look like "nothing to do".
+  const failed = metrics.isError || payouts.isError || support.isError;
+  const loading = metrics.isLoading || payouts.isLoading || support.isLoading;
+  const show = (n: number | undefined) => (n === undefined ? "–" : n.toLocaleString());
+
+  const todo: DashCard[] = [];
+  if (stuck.length)
+    todo.push({
+      id: "payouts",
+      icon: Wallet,
+      tone: "red",
+      title: "Payouts that didn't go through",
+      line: `${stuck.length} to fix`,
+      figure: mask(formatCurrency(stuck.reduce((sum, p) => sum + p.amount, 0))),
+      to: "/admin/payouts",
+    });
+  if (m?.openDisputes)
+    todo.push({
+      id: "disputes",
+      icon: TriangleAlert,
+      tone: "red",
+      title: "Disputes to settle",
+      line: `${m.openDisputes} open, money frozen`,
+      to: "/admin/disputes",
+    });
+  if (m?.pendingKyc)
+    todo.push({
+      id: "kyc",
+      icon: BadgeCheck,
+      tone: "gold",
+      title: "Identity checks",
+      line: `${people(m.pendingKyc)} waiting`,
+      to: "/admin/kyc",
+    });
+  if (tickets.length)
+    todo.push({
+      id: "support",
+      icon: LifeBuoy,
+      tone: "gold",
+      title: "Support messages",
+      line: `${tickets.length} not answered`,
+      to: "/admin/support",
+    });
 
   return (
-    <PhoneFrame>
-      <TopBar
-        title="ZUNO Admin"
-        back="/app/account"
-        right={
-          <button
-            type="button"
-            onClick={() => {
-              adminLogout();
-              window.location.reload();
-            }}
-            className="grid h-10 w-10 place-items-center rounded-xl bg-surface text-muted-foreground hover:bg-surface-2"
-            aria-label="Log out of admin"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        }
+    <AdminPage>
+      <HomePanel
+        label="Held in the vault"
+        value={m ? mask(formatCurrency(m.inEscrow)) : metrics.isLoading ? "…" : "–"}
+        title="Quick actions"
+        items={[
+          { icon: BadgeCheck, label: "Identity checks", to: "/admin/kyc" },
+          { icon: TriangleAlert, label: "Disputes", to: "/admin/disputes" },
+          { icon: Wallet, label: "Payouts", to: "/admin/payouts" },
+          { icon: Receipt, label: "All deals", to: "/admin/transactions" },
+          { icon: Users, label: "Buyers", to: "/admin/buyers" },
+          { icon: Store, label: "Sellers", to: "/admin/seller-accounts" },
+          { icon: LifeBuoy, label: "Support", to: "/admin/support" },
+          { icon: Megaphone, label: "Announce", to: "/admin/notifications" },
+        ]}
       />
 
-      <div className="px-5 pt-4 pb-8">
-        <p className="mb-3 text-xs text-muted-foreground">
-          Internal tools for reviewing sellers and resolving disputes. Not visible to buyers or
-          sellers.
-        </p>
-
-        <div className="mb-5 grid grid-cols-2 gap-3">
-          <StatCard
-            icon={ShieldCheck}
-            label="Pending verifications"
-            value={String(stats.pendingVerifications)}
-            accent={stats.pendingVerifications > 0 ? "gold" : "muted"}
-          />
-          <StatCard
-            icon={AlertTriangle}
-            label="Open disputes"
-            value={String(stats.openDisputes)}
-            accent={stats.openDisputes > 0 ? "destructive" : "muted"}
-          />
-          <StatCard icon={TrendingUp} label="Held in escrow" value={formatCurrency(stats.totalVolume)} accent="muted" />
-          <StatCard icon={Wallet} label="Fee revenue" value={formatCurrency(stats.estRevenue)} accent="success" />
-          <StatCard
-            icon={Clock}
-            label="Disputed deals"
-            value={String(stats.payoutsOwed)}
-            accent={stats.payoutsOwed > 0 ? "destructive" : "muted"}
-            wide
+      <Cards label="Needs you now" items={todo} />
+      {failed ? (
+        <div className="mt-10">
+          <ErrorState
+            title={todo.length ? "This list may be incomplete" : undefined}
+            description="Some of the admin information couldn't be loaded."
+            onRetry={() => {
+              void metrics.refetch();
+              void payouts.refetch();
+              void support.refetch();
+            }}
           />
         </div>
+      ) : loading ? (
+        <ListSkeleton rows={3} className="mt-10" />
+      ) : (
+        todo.length === 0 && (
+          <div className="mt-10">
+            <EmptyState
+              icon={Check}
+              title="Nothing needs you"
+              description="No checks, disputes, stuck payouts or messages are waiting."
+            />
+          </div>
+        )
+      )}
 
-        <div className="space-y-3">
-          <AdminLink
-            to="/admin/kyc"
-            icon={ShieldCheck}
-            title="KYC Review Queue"
-            desc="Approve or reject seller identity documents"
-          />
-          <AdminLink
-            to="/admin/disputes"
-            icon={AlertTriangle}
-            title="Dispute Resolution Center"
-            desc="Review evidence and decide refund vs. release for open disputes"
-          />
-          <AdminLink
-            to="/admin/transactions"
-            icon={Receipt}
-            title="Transaction Monitoring"
-            desc="Search and filter every deal on the platform"
-          />
-          <AdminLink
-            to="/admin/payouts"
-            icon={Wallet}
-            title="Payout & Refund Queue"
-            desc="Watch automatic M-Pesa payouts; retry failed ones"
-          />
-          <AdminLink
-            to="/admin/buyers"
-            icon={Users}
-            title="Buyer Accounts"
-            desc="Search buyers, view activity, suspend or reinstate"
-          />
-          <AdminLink
-            to="/admin/kyc"
-            icon={BadgeCheck}
-            title="KYC & Compliance"
-            desc="Approve or reject pending buyer identity verification"
-          />
-          <AdminLink
-            to="/admin/support"
-            icon={LifeBuoy}
-            title="Support Tickets"
-            desc="See who's contacted support and mark issues resolved"
-          />
-          <AdminLink
-            to="/admin/notifications"
-            icon={Bell}
-            title="Notifications"
-            desc="Manually send a notification and see recent sends"
-          />
-          <AdminLink
-            to="/admin/analytics"
-            icon={BarChart3}
-            title="Analytics Dashboard"
-            desc="Volume trends, status breakdown, top sellers"
-          />
-          <AdminLink
-            to="/admin/seller-accounts"
-            icon={ShieldCheck}
-            title="Seller Accounts"
-            desc="Full directory, search, suspend or reinstate"
+      <Section title="ZUNO so far" link={{ to: "/admin/analytics", label: "See analytics" }}>
+        <Figures
+          wideFirst
+          items={[
+            [m ? mask(formatCurrency(m.revenue)) : "–", "Fees earned"],
+            [show(m?.total), "Deals"],
+            [show(m?.completed), "Finished"],
+          ]}
+        />
+        <div className="mt-2.5 sm:mt-3">
+          <Figures
+            items={[
+              [show(m?.disputed), "In dispute"],
+              [show(m?.sellers), "Sellers"],
+              [show(m?.verifiedSellers), "Verified"],
+            ]}
           />
         </div>
-      </div>
-    </PhoneFrame>
-  );
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  accent = "muted",
-  wide = false,
-}: {
-  icon: typeof ShieldCheck;
-  label: string;
-  value: string;
-  accent?: "gold" | "destructive" | "success" | "muted";
-  wide?: boolean;
-}) {
-  const accentClass = {
-    gold: "text-gold",
-    destructive: "text-destructive",
-    success: "text-success",
-    muted: "text-foreground",
-  }[accent];
-
-  return (
-    <div className={`rounded-2xl border border-border/40 bg-surface p-3 ${wide ? "col-span-2" : ""}`}>
-      <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-        <Icon className="h-3 w-3" /> {label}
-      </p>
-      <p className={`mt-1 text-lg font-bold ${accentClass}`}>{value}</p>
-    </div>
-  );
-}
-
-function AdminLink({
-  to,
-  icon: Icon,
-  title,
-  desc,
-  disabled = false,
-}: {
-  to: string;
-  icon: typeof ShieldCheck;
-  title: string;
-  desc: string;
-  disabled?: boolean;
-}) {
-  const content = (
-    <>
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold/10 text-gold">
-        <Icon className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="truncate text-xs text-muted-foreground">{desc}</p>
-      </div>
-    </>
-  );
-
-  if (disabled) {
-    return (
-      <div className="flex items-center gap-3 rounded-2xl border border-border/40 bg-surface p-4 opacity-50">
-        {content}
-      </div>
-    );
-  }
-
-  return (
-    <Link
-      to={to}
-      className="flex items-center gap-3 rounded-2xl border border-border/40 bg-surface p-4 transition-colors hover:border-gold/30"
-    >
-      {content}
-    </Link>
+      </Section>
+    </AdminPage>
   );
 }

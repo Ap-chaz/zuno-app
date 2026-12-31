@@ -1,111 +1,266 @@
 import { useState } from "react";
-import { Search, LogOut, UserX, UserCheck, Loader2, BadgeCheck } from "lucide-react";
+import { ChevronRight, Users } from "lucide-react";
 import { toast } from "sonner";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
-import { TopBar } from "@/components/zuno/TopBar";
-import { adminLogout } from "@/lib/admin-auth";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { AdminPage, AskDialog, type Ask, dialogBox } from "@/components/zuno/dash/admin";
+import {
+  Initials,
+  Lines,
+  Notice,
+  SearchBox,
+  Tag,
+  wideRed,
+  wideSoft,
+} from "@/components/zuno/dash/ui";
+import {
+  useAdminUsers,
+  useSetListing,
+  useSetRole,
+  useSetTier,
+  useSuspend,
+  useUnsuspend,
+} from "@/hooks/queries/useAdmin";
 import { errorMessage } from "@/lib/api/client";
-import { useAdminUsers, useSetListing, useSetTier, useSetRole, useSuspend, useUnsuspend } from "@/hooks/queries/useAdmin";
 import type { AdminUser } from "@/services/admin.service";
+
+const nameOf = (u: AdminUser) => u.businessName || u.name;
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function AdminUsers({ role, title }: { role: "buyer" | "seller"; title: string }) {
   const [query, setQuery] = useState("");
-  const { data: users, isLoading } = useAdminUsers(role, query.trim() || undefined);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const {
+    data: users,
+    isLoading,
+    isError,
+    refetch,
+  } = useAdminUsers(role, query.trim() || undefined);
+  const shown = users?.find((u) => u.id === openId);
+
   return (
-    <PhoneFrame>
-      <TopBar title={title} back="/admin"
-        right={<button type="button" onClick={() => { adminLogout(); window.location.reload(); }}
-          className="grid h-10 w-10 place-items-center rounded-xl bg-surface text-muted-foreground hover:bg-surface-2" aria-label="Log out of admin">
-          <LogOut className="h-4 w-4" /></button>} />
-      <div className="px-5 pt-4 pb-8">
-        <div className="relative mb-4">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, phone, email…"
-            className="h-11 w-full rounded-2xl border border-border/60 bg-input pl-9 pr-3 text-sm outline-none focus:border-gold/50" />
-        </div>
-        {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-        <div className="space-y-2">{users?.map((u) => <UserRow key={u.id} u={u} />)}</div>
-        {!isLoading && (users?.length ?? 0) === 0 && (
-          <p className="rounded-xl bg-surface p-3 text-center text-xs text-muted-foreground">No accounts found.</p>
+    <AdminPage title={title} intro="Tap an account to see its details or change it.">
+      <SearchBox
+        label="Search by name, phone or email"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <div className="mt-6">
+        {isLoading ? (
+          <ListSkeleton rows={5} />
+        ) : isError ? (
+          <ErrorState description="Couldn't load the accounts." onRetry={() => refetch()} />
+        ) : !users?.length ? (
+          <EmptyState icon={Users} title="No accounts found" />
+        ) : (
+          <ul>
+            {users.map((u) => (
+              <li key={u.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(u.id)}
+                  className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3.5 rounded-[16px] px-3 py-3.5 text-left transition-colors hover:bg-surface-2/70 sm:gap-4"
+                >
+                  <Initials>{initials(nameOf(u))}</Initials>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold">{nameOf(u)}</span>
+                    <span className="block truncate text-[13px] text-muted-foreground">
+                      {u.phone}
+                    </span>
+                  </span>
+                  {!u.active ? (
+                    <Tag tone="red">Suspended</Tag>
+                  ) : (
+                    <span className="shrink-0 text-right text-[13px] leading-snug text-muted-foreground">
+                      {u.role === "seller" && (
+                        <span className="block">
+                          {u.verified ? `Tier ${u.tier}` : "Not verified"}
+                        </span>
+                      )}
+                      <span className="block">{count(u.dealCount, "deal")}</span>
+                    </span>
+                  )}
+                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-    </PhoneFrame>
+
+      <Dialog open={shown !== undefined} onOpenChange={(o) => !o && setOpenId(null)}>
+        <DialogContent className={dialogBox}>
+          {shown && (
+            <UserDetails
+              u={shown}
+              onAsk={(a) => {
+                setOpenId(null);
+                setAsk(a);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <AskDialog ask={ask} onClose={() => setAsk(null)} />
+    </AdminPage>
   );
 }
 
-function UserRow({ u }: { u: AdminUser }) {
+function UserDetails({ u, onAsk }: { u: AdminUser; onAsk: (ask: Ask) => void }) {
   const suspend = useSuspend();
   const unsuspend = useUnsuspend();
   const setTier = useSetTier();
   const setListing = useSetListing();
   const setRole = useSetRole();
-  const busy = suspend.isPending || unsuspend.isPending || setTier.isPending || setListing.isPending || setRole.isPending;
-  const suspended = !u.active;
-  const onErr = (e: unknown) => toast.error(errorMessage(e));
+  const name = nameOf(u);
+  // The box closes before the answer comes back, so these use promises, not per-call callbacks.
+  const finish = (work: Promise<unknown>, done: string) =>
+    void work.then(
+      () => toast.success(done),
+      (e: unknown) => toast.error(errorMessage(e)),
+    );
 
-  const doSuspend = () => {
-    const reason = prompt("Reason for suspension (shown to the user):");
-    if (!reason || reason.trim().length < 5) return;
-    const days = Number(prompt("Suspend for how many days? (1-365)", "30"));
-    if (!days || days < 1 || days > 365) return toast.error("Enter 1 to 365 days.");
-    suspend.mutate({ id: u.id, reason: reason.trim(), days }, { onSuccess: () => toast.success("Account suspended."), onError: onErr });
-  };
-  const toggleListing = () => {
-    const listed = !u.verified;
-    if (!confirm(listed ? `Show ${u.businessName || u.name} in the Verified Sellers directory?` : `Hide ${u.businessName || u.name} from the Verified Sellers directory?`)) return;
-    setListing.mutate({ id: u.id, listed }, { onSuccess: () => toast.success(listed ? "Seller is now listed." : "Seller hidden from directory."), onError: onErr });
-  };
-  const toggleRole = () => {
-    const newRole = u.role === "buyer" ? "seller" : "buyer";
-    if (!confirm(`Change ${u.name}'s account role to ${newRole.toUpperCase()}?`)) return;
-    setRole.mutate({ id: u.id, role: newRole }, { onSuccess: () => toast.success(`Account role changed to ${newRole}.`), onError: onErr });
-  };
-  const doTier = () => {
-    const notes = prompt("Tier 2 raises this seller's deal limit to Ksh 1,000,000. Note what you verified (e.g. business registration, KRA PIN):");
-    if (!notes || notes.trim().length < 5) return;
-    setTier.mutate({ id: u.id, tier: 2, notes: notes.trim() }, { onSuccess: () => toast.success("Seller upgraded to Tier 2."), onError: onErr });
+  const rows: [string, string][] = [
+    ["Phone", u.phone + (u.phoneVerified ? "" : " (not verified)")],
+  ];
+  if (u.email) rows.push(["Email", u.email]);
+  if (u.businessName) rows.push(["Owner", u.name]);
+  if (u.role === "seller")
+    rows.push(["Level", `Tier ${u.tier}`], ["In the seller list", u.verified ? "Yes" : "No"]);
+  rows.push(
+    ["Identity check", u.verificationStatus.toLowerCase().replace(/_/g, " ")],
+    ["Deals", String(u.dealCount)],
+    ["Disputes", String(u.disputeCount)],
+    ["Joined", day(u.createdAt)],
+  );
+
+  const askSuspend = () =>
+    onAsk({
+      title: `Suspend ${name}?`,
+      text: "They won't be able to use ZUNO until it ends, or until you restore them.",
+      confirm: "Suspend",
+      danger: true,
+      fields: [
+        { name: "reason", label: "Reason", hint: "They will see this.", multiline: true },
+        { name: "days", label: "For how many days?", initial: "30", numeric: true },
+      ],
+      check: (v) => {
+        const days = Number(v.days);
+        if (v.reason.trim().length < 5) return "Write a reason of at least 5 characters.";
+        if (!Number.isInteger(days) || days < 1 || days > 365) return "Enter 1 to 365 days.";
+      },
+      run: (v) =>
+        finish(
+          suspend.mutateAsync({ id: u.id, reason: v.reason.trim(), days: Number(v.days) }),
+          `${name} is suspended.`,
+        ),
+    });
+  const askListing = () =>
+    onAsk({
+      title: u.verified ? `Hide ${name}?` : `Verify and list ${name}?`,
+      text: u.verified
+        ? "Buyers will no longer see them in the list of verified sellers."
+        : "They'll be marked as verified, and buyers will see them in the list of sellers.",
+      confirm: u.verified ? "Hide" : "Verify and list",
+      run: () =>
+        finish(
+          setListing.mutateAsync({ id: u.id, listed: !u.verified }),
+          u.verified ? `${name} is hidden.` : `${name} is now listed.`,
+        ),
+    });
+  const askTier = () =>
+    onAsk({
+      title: `Move ${name} to Tier 2?`,
+      text: "Tier 2 raises their limit to KES 1,000,000 a deal.",
+      confirm: "Move to Tier 2",
+      fields: [
+        {
+          name: "notes",
+          label: "What did you check?",
+          hint: "For example business registration and KRA PIN.",
+          multiline: true,
+        },
+      ],
+      check: (v) =>
+        v.notes.trim().length < 5 ? "Write what you checked, in at least 5 characters." : undefined,
+      run: (v) =>
+        finish(
+          setTier.mutateAsync({ id: u.id, tier: 2, notes: v.notes.trim() }),
+          `${name} is now Tier 2.`,
+        ),
+    });
+  const askRole = () => {
+    const next = u.role === "buyer" ? "seller" : "buyer";
+    onAsk({
+      title: `Make ${name} a ${next}?`,
+      text: `Their account changes to a ${next} account, with the ${next} pages.`,
+      confirm: `Make ${next}`,
+      run: () => finish(setRole.mutateAsync({ id: u.id, role: next }), `${name} is now a ${next}.`),
+    });
   };
 
   return (
-    <article className="rounded-2xl border border-border/40 bg-surface p-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1 truncate text-sm font-semibold">
-            {u.businessName || u.name}
-            {u.verified && <BadgeCheck className="h-3.5 w-3.5 text-gold" />}
-          </p>
-          <p className="truncate text-xs text-muted-foreground">{u.name} · {u.phone}</p>
-          {u.email && <p className="truncate text-xs text-muted-foreground">{u.email}</p>}
+    <div>
+      <DialogHeader className="pr-6 text-left">
+        <DialogTitle className="break-words leading-snug">{name}</DialogTitle>
+        <DialogDescription>{u.role === "seller" ? "Seller" : "Buyer"} account</DialogDescription>
+      </DialogHeader>
+      {!u.active && (
+        <div className="mt-4">
+          <Notice icon={Users} tone="red">
+            Suspended{u.suspendedUntil ? ` until ${day(u.suspendedUntil)}` : ""}
+            {u.suspensionReason ? `: ${u.suspensionReason}` : "."}
+          </Notice>
         </div>
-        <div className="shrink-0 text-right text-[11px] text-muted-foreground">
-          {u.role === "seller" && <p>Tier {u.tier} · {u.verificationStatus.toLowerCase()}</p>}
-          <p>{u.dealCount} deals · {u.disputeCount} disputes</p>
-          {!u.phoneVerified && <p className="text-destructive">phone unverified</p>}
-        </div>
+      )}
+      <div className="mt-4">
+        <Lines rows={rows} />
       </div>
-      {suspended && <p className="mt-2 text-xs text-destructive">Suspended: {u.suspensionReason ?? "—"}{u.suspendedUntil ? ` until ${new Date(u.suspendedUntil).toLocaleDateString("en-GB")}` : ""}</p>}
-      <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={toggleRole} className="h-9 flex-1 rounded-lg border border-border bg-surface text-xs font-semibold hover:bg-surface-2 disabled:opacity-50">
-          {u.role === "buyer" ? "Promote to Seller" : "Make Buyer"}
-        </button>
+      <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
         {u.role === "seller" && (
-          <button type="button" disabled={busy} onClick={toggleListing} className="h-9 flex-1 rounded-lg bg-gold/15 text-xs font-semibold text-gold disabled:opacity-50">
-            {u.verified ? "Hide from directory" : "Verify & list"}</button>
+          <button type="button" onClick={askListing} className={wideSoft}>
+            {u.verified ? "Hide from sellers" : "Verify and list"}
+          </button>
         )}
         {u.role === "seller" && u.tier === 1 && (
-          <button type="button" disabled={busy} onClick={doTier} className="h-9 flex-1 rounded-lg bg-gold/15 text-xs font-semibold text-gold disabled:opacity-50">
-            Upgrade to Tier 2</button>
+          <button type="button" onClick={askTier} className={wideSoft}>
+            Move to Tier 2
+          </button>
         )}
-        {suspended ? (
-          <button type="button" disabled={busy} onClick={() => unsuspend.mutate(u.id, { onSuccess: () => toast.success("Account restored."), onError: onErr })}
-            className="flex h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-success/15 text-xs font-semibold text-success disabled:opacity-50">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />} Restore</button>
+        <button type="button" onClick={askRole} className={wideSoft}>
+          {u.role === "buyer" ? "Make seller" : "Make buyer"}
+        </button>
+        {u.active ? (
+          <button type="button" onClick={askSuspend} className={wideRed}>
+            Suspend
+          </button>
         ) : (
-          <button type="button" disabled={busy} onClick={doSuspend}
-            className="flex h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-destructive/15 text-xs font-semibold text-destructive disabled:opacity-50">
-            <UserX className="h-3.5 w-3.5" /> Suspend</button>
+          <button
+            type="button"
+            disabled={unsuspend.isPending}
+            onClick={() => finish(unsuspend.mutateAsync(u.id), `${name} is restored.`)}
+            className={wideSoft}
+          >
+            {unsuspend.isPending ? "Restoring…" : "Restore account"}
+          </button>
         )}
       </div>
-    </article>
+    </div>
   );
 }

@@ -1,20 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Clock, CheckCircle2, XCircle, ArrowLeftRight, ShieldCheck, LogOut, Loader2, MessageSquare } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, FileText, Handshake, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
-import { TopBar } from "@/components/zuno/TopBar";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { AdminGate } from "@/components/zuno/AdminGate";
-import { adminLogout } from "@/lib/admin-auth";
-import { errorMessage } from "@/lib/api/client";
+import { AdminPage, AskDialog, type Ask } from "@/components/zuno/dash/admin";
+import { softPill } from "@/components/zuno/dash/parts";
+import {
+  Circle,
+  Field,
+  Heading,
+  Lines,
+  inputClass,
+  textLink,
+  wideGold,
+} from "@/components/zuno/dash/ui";
 import { useAdminDisputes } from "@/hooks/queries/useAdmin";
+import { errorMessage } from "@/lib/api/client";
 import { disputesService, type AdminResolution } from "@/services/disputes.service";
-import { useQueryClient, useMutation } from "@tanstack/react-query";
+import { formatCurrency } from "@/services/transactions.service";
 import type { Dispute, DisputeStatus } from "@/types/models";
 
 export const Route = createFileRoute("/admin/disputes")({
-  head: () => ({ meta: [{ title: "Dispute Resolution Center — ZUNO Admin" }] }),
+  head: () => ({ meta: [{ title: "Disputes — ZUNO Admin" }] }),
   component: () => (
     <AdminGate>
       <AdminDisputes />
@@ -22,155 +31,297 @@ export const Route = createFileRoute("/admin/disputes")({
   ),
 });
 
-const fmt = (n: number) => `Ksh ${n.toLocaleString("en-KE")}`;
+const STATUS: Record<DisputeStatus, string> = {
+  open: "Open",
+  negotiating: "Buyer and seller are talking",
+  under_review: "Waiting for your decision",
+  resolved: "Settled",
+  rejected: "Dismissed",
+};
+const isClosed = (d: Dispute) => d.status === "resolved" || d.status === "rejected";
+
+// The API turns down shorter notes.
+const MIN_NOTE = 20;
+const DECISIONS = ["Refund buyer", "Pay seller", "Split"] as const;
+type Decision = (typeof DECISIONS)[number];
 
 function AdminDisputes() {
-  const { data: disputes, isLoading } = useAdminDisputes();
-  const open = disputes?.filter((d) => d.status !== "resolved" && d.status !== "rejected") ?? [];
-  const closed = disputes?.filter((d) => d.status === "resolved" || d.status === "rejected") ?? [];
+  const { data: disputes, isLoading, isError, refetch } = useAdminDisputes();
+  const open = disputes?.filter((d) => !isClosed(d)) ?? [];
+  const closed = disputes?.filter(isClosed) ?? [];
   return (
-    <PhoneFrame>
-      <TopBar title="Dispute Resolution Center" back="/admin"
-        right={<button type="button" onClick={() => { adminLogout(); window.location.reload(); }}
-          className="grid h-10 w-10 place-items-center rounded-xl bg-surface text-muted-foreground hover:bg-surface-2" aria-label="Log out of admin">
-          <LogOut className="h-4 w-4" /></button>} />
-      <div className="px-5 pt-4 pb-8">
-        <p className="mb-4 text-xs text-muted-foreground">
-          Read the evidence and chat, then decide. Your decision moves the money immediately (M-Pesa payout to the recipient).
-        </p>
-        {isLoading && <p className="text-sm text-muted-foreground">Loading disputes…</p>}
-        {!isLoading && open.length === 0 && (
-          <div className="rounded-2xl border border-border/40 bg-surface p-4 text-center">
-            <CheckCircle2 className="mx-auto h-6 w-6 text-success" />
-            <p className="mt-2 text-sm font-semibold">No open disputes</p>
-          </div>
-        )}
-        <div className="space-y-3">{open.map((d) => <DisputeCard key={d.id} dispute={d} open />)}</div>
-        {closed.length > 0 && (
-          <>
-            <p className="mb-3 mt-6 text-xs font-bold tracking-[0.18em] text-muted-foreground">RESOLVED</p>
-            <div className="space-y-3">{closed.map((d) => <DisputeCard key={d.id} dispute={d} />)}</div>
-          </>
-        )}
-      </div>
-    </PhoneFrame>
+    <AdminPage
+      title="Disputes"
+      intro="Read the evidence and the chat, then decide. Your decision moves the money straight away and can't be undone."
+    >
+      {isLoading ? (
+        <ListSkeleton rows={3} />
+      ) : isError ? (
+        <ErrorState description="Couldn't load the disputes." onRetry={() => refetch()} />
+      ) : (
+        <>
+          {open.length === 0 ? (
+            <EmptyState icon={Check} title="No open disputes" />
+          ) : (
+            <ul className="space-y-4">
+              {open.map((d) => (
+                <DisputeCard key={d.id} dispute={d} />
+              ))}
+            </ul>
+          )}
+          {closed.length > 0 && (
+            <>
+              <Heading>Settled</Heading>
+              <ul className="mt-3 space-y-4">
+                {closed.map((d) => (
+                  <DisputeCard key={d.id} dispute={d} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </AdminPage>
   );
 }
 
-function DisputeCard({ dispute, open = false }: { dispute: Dispute; open?: boolean }) {
-  const qc = useQueryClient();
+function outcome(d: Dispute) {
+  if (d.resolution === "SPLIT")
+    return `Split: buyer ${formatCurrency(d.splitBuyerAmount ?? 0)}, seller ${formatCurrency(d.splitSellerAmount ?? 0)}`;
+  return d.resolution === "REFUND_BUYER" ? "Refunded to the buyer" : "Paid to the seller";
+}
+
+function DisputeCard({ dispute }: { dispute: Dispute }) {
+  const closed = isClosed(dispute);
   const [expanded, setExpanded] = useState(false);
-  const [note, setNote] = useState("");
-  const [buyerAmt, setBuyerAmt] = useState("");
-  const detail = useQuery({ queryKey: ["admin", "dispute", dispute.id], queryFn: () => disputesService.adminDetail(dispute.id), enabled: expanded || !open });
+  const detail = useQuery({
+    queryKey: ["admin", "dispute", dispute.id],
+    queryFn: () => disputesService.adminDetail(dispute.id),
+    enabled: expanded,
+  });
   const d = detail.data;
 
-  const resolve = useMutation({
+  return (
+    <li className="rounded-[16px] border border-border p-4 sm:p-6">
+      <div className="flex items-start gap-3.5 sm:gap-4">
+        <Circle icon={closed ? Handshake : TriangleAlert} tone={closed ? "plain" : "red"} />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[16px] font-semibold leading-snug tracking-[-0.015em] first-letter:uppercase">
+            {dispute.reason}
+          </h3>
+          <p className="text-[13px] leading-snug text-muted-foreground">{STATUS[dispute.status]}</p>
+          <p className="break-words text-[13px] leading-snug text-muted-foreground">
+            {dispute.transactionId}
+          </p>
+        </div>
+      </div>
+      {dispute.description && (
+        <p className="mt-4 whitespace-pre-wrap break-words text-[14px] leading-relaxed">
+          {dispute.description}
+        </p>
+      )}
+      {closed && dispute.resolution && (
+        <div className="mt-4 rounded-[12px] bg-surface-2 p-4 text-[14px]">
+          <p className="font-semibold">{outcome(dispute)}</p>
+          {dispute.resolutionNote && (
+            <p className="mt-1 break-words text-muted-foreground">{dispute.resolutionNote}</p>
+          )}
+        </div>
+      )}
+
+      {expanded && detail.isLoading && <ListSkeleton rows={2} className="mt-4" />}
+      {expanded && detail.isError && (
+        <div className="mt-4">
+          <ErrorState
+            description="Couldn't load the evidence, so you can't decide yet."
+            onRetry={() => detail.refetch()}
+          />
+        </div>
+      )}
+      {expanded && d && (
+        <>
+          <div className="mt-4 border-t border-border pt-3">
+            <Lines
+              rows={[
+                ["Item", d.dispute.itemName],
+                ["Buyer", d.dispute.buyerName],
+                ["Seller", d.dispute.sellerName],
+                ["Buyer paid", formatCurrency(d.dispute.buyerPays)],
+                ["Seller would get", formatCurrency(d.dispute.sellerReceives)],
+              ]}
+            />
+          </div>
+
+          <h4 className="mt-6 text-[15px] font-semibold">Evidence</h4>
+          {d.evidence.length ? (
+            <ul className="mt-2 space-y-2 text-[14px]">
+              {d.evidence.map((e) => (
+                <li key={e.id} className="flex items-start gap-2.5">
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 break-words">
+                    <a
+                      href={e.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={textLink + " inline-block first-letter:uppercase"}
+                    >
+                      {e.type} from the {e.role}
+                    </a>
+                    {e.description && (
+                      <span className="block text-[13px] text-muted-foreground">
+                        {e.description}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-[14px] text-muted-foreground">Nobody has added any.</p>
+          )}
+
+          <h4 className="mt-6 text-[15px] font-semibold">Chat</h4>
+          {d.messages.length ? (
+            <ul className="mt-2 max-h-72 space-y-3 overflow-y-auto rounded-[12px] bg-surface-2 p-4 text-[14px]">
+              {d.messages.map((m) => (
+                <li key={m.id} className="break-words">
+                  <p className="text-[13px] font-semibold first-letter:uppercase">{m.senderRole}</p>
+                  {m.isOffer && (
+                    <p>
+                      Offered to refund the buyer {formatCurrency(m.offerAmount ?? 0)}
+                      {m.offerStatus ? ` (${m.offerStatus.toLowerCase()})` : ""}
+                    </p>
+                  )}
+                  {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-[14px] text-muted-foreground">No messages.</p>
+          )}
+
+          {!closed && (
+            <Decide dispute={dispute} pool={d.dispute.sellerReceives} paid={d.dispute.buyerPays} />
+          )}
+        </>
+      )}
+
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className={softPill + " mt-5"}
+      >
+        {expanded ? "Close" : closed ? "See details" : "Review"}
+      </button>
+    </li>
+  );
+}
+
+function Decide({ dispute, pool, paid }: { dispute: Dispute; pool: number; paid: number }) {
+  const qc = useQueryClient();
+  const [choice, setChoice] = useState<Decision>("Refund buyer");
+  const [note, setNote] = useState("");
+  const [buyerShare, setBuyerShare] = useState("");
+  const [ask, setAsk] = useState<Ask | null>(null);
+
+  const settle = useMutation({
     mutationFn: (v: { resolution: AdminResolution; buyer?: number; seller?: number }) =>
-      disputesService.adminResolve({ id: dispute.id, resolution: v.resolution, notes: note.trim(), splitBuyerAmount: v.buyer, splitSellerAmount: v.seller }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin"] }); toast.success("Resolved. Payout queued."); setExpanded(false); },
+      disputesService.adminResolve({
+        id: dispute.id,
+        resolution: v.resolution,
+        notes: note.trim(),
+        splitBuyerAmount: v.buyer,
+        splitSellerAmount: v.seller,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin"] });
+      toast.success("Dispute settled. The money is on its way.");
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const decide = (resolution: AdminResolution) => {
-    if (note.trim().length < 10) return toast.error("Add a resolution note (at least 10 characters).");
-    if (resolution !== "SPLIT") {
-      if (!confirm(resolution === "REFUND_BUYER" ? "Refund the buyer in full? This cannot be undone." : "Release the funds to the seller? This cannot be undone.")) return;
-      return resolve.mutate({ resolution });
-    }
-    const pool = d?.dispute.sellerReceives ?? 0;
-    const b = Math.round(Number(buyerAmt));
-    if (!b || b < 1 || b >= pool) return toast.error(`Enter the buyer's share between 1 and ${pool - 1}.`);
-    if (!confirm(`Split: buyer ${fmt(b)}, seller ${fmt(pool - b)}. This cannot be undone.`)) return;
-    resolve.mutate({ resolution, buyer: b, seller: pool - b });
+  const buyer = Number(buyerShare.replace(/[,\s]/g, ""));
+  const goodSplit = Number.isInteger(buyer) && buyer >= 1 && buyer < pool;
+
+  const decide = () => {
+    if (note.trim().length < MIN_NOTE)
+      return toast.error(`Explain your decision in at least ${MIN_NOTE} characters.`);
+    if (choice === "Split" && !goodSplit)
+      return toast.error(
+        `Enter a whole amount for the buyer, from 1 to ${(pool - 1).toLocaleString()}.`,
+      );
+    const plan = {
+      "Refund buyer": {
+        text: `The buyer gets all ${formatCurrency(paid)} back and the seller gets nothing.`,
+        run: () => settle.mutate({ resolution: "REFUND_BUYER" }),
+      },
+      "Pay seller": {
+        text: `The seller gets ${formatCurrency(pool)} and the buyer gets nothing back.`,
+        run: () => settle.mutate({ resolution: "RELEASE_TO_SELLER" }),
+      },
+      Split: {
+        text: `The buyer gets ${formatCurrency(buyer)} and the seller gets ${formatCurrency(pool - buyer)}.`,
+        run: () => settle.mutate({ resolution: "SPLIT", buyer, seller: pool - buyer }),
+      },
+    }[choice];
+    setAsk({
+      title: "Settle this dispute?",
+      text: `${plan.text} This can't be undone.`,
+      confirm: "Yes, settle it",
+      danger: true,
+      run: plan.run,
+    });
   };
 
   return (
-    <article className="rounded-2xl border border-border/40 bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold capitalize">{dispute.reason}</p>
-          <p className="font-mono text-xs text-muted-foreground">#{dispute.transactionId}</p>
-        </div>
-        <StatusPill status={dispute.status} />
+    <div className="mt-8 space-y-5 border-t border-border pt-6">
+      <h4 className="text-[18px] font-semibold tracking-[-0.025em]">Your decision</h4>
+      <div role="group" aria-label="Decision" className="grid grid-cols-3 gap-2">
+        {DECISIONS.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={option === choice}
+            onClick={() => setChoice(option)}
+            className={
+              "min-h-11 rounded-full px-2 text-[14px] font-semibold leading-tight transition-opacity hover:opacity-80 " +
+              (option === choice ? "bg-foreground text-background" : "bg-surface-2")
+            }
+          >
+            {option}
+          </button>
+        ))}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">{dispute.description}</p>
-
-      {d && (
-        <div className="mt-3 space-y-2 text-xs">
-          <p><b>{d.dispute.itemName}</b> · buyer {d.dispute.buyerName} · seller {d.dispute.sellerName}</p>
-          <p>Buyer paid {fmt(d.dispute.buyerPays)} · seller's share {fmt(d.dispute.sellerReceives)}</p>
-          {d.evidence.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {d.evidence.map((e) => (
-                <a key={e.id} href={e.url} target="_blank" rel="noreferrer" className="rounded-lg bg-surface-2 px-2 py-1 underline">{e.role} · {e.type}</a>
-              ))}
-            </div>
-          )}
-          {d.messages.length > 0 && (
-            <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl bg-surface-2 p-2">
-              {d.messages.map((m) => (
-                <p key={m.id}><MessageSquare className="mr-1 inline h-3 w-3" /><b>{m.senderRole}:</b> {m.isOffer ? `offer — refund buyer ${fmt(m.offerAmount ?? 0)} (${(m.offerStatus ?? "").toLowerCase()}) ` : ""}{m.text}</p>
-              ))}
-            </div>
-          )}
-        </div>
+      {choice === "Split" && (
+        <Field
+          label="Buyer gets (KES)"
+          hint={
+            goodSplit
+              ? `The seller gets the rest: ${formatCurrency(pool - buyer)}.`
+              : `There is ${formatCurrency(pool)} to share.`
+          }
+        >
+          <input
+            inputMode="numeric"
+            value={buyerShare}
+            onChange={(e) => setBuyerShare(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
       )}
-
-      {!open && dispute.resolution && (
-        <div className="mt-3 rounded-xl bg-surface-2 p-3">
-          <p className="text-xs font-semibold">
-            {dispute.resolution === "SPLIT" ? `Split — buyer ${fmt(dispute.splitBuyerAmount ?? 0)}, seller ${fmt(dispute.splitSellerAmount ?? 0)}`
-              : dispute.resolution === "REFUND_BUYER" ? "Refunded to buyer" : "Released to seller"}
-          </p>
-          {dispute.resolutionNote && <p className="mt-0.5 text-xs text-muted-foreground">{dispute.resolutionNote}</p>}
-        </div>
-      )}
-
-      {open && !expanded && (
-        <button type="button" onClick={() => setExpanded(true)}
-          className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-gradient-gold text-xs font-semibold text-gold-foreground">
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Review & resolve
-        </button>
-      )}
-
-      {open && expanded && (
-        <div className="mt-3 space-y-2">
-          {detail.isLoading && <Loader2 className="mx-auto h-4 w-4 animate-spin" />}
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Resolution note (shown to both parties)…"
-            className="w-full rounded-xl border border-border/60 bg-input p-3 text-xs outline-none focus:border-gold/50" />
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={resolve.isPending || !d} onClick={() => decide("REFUND_BUYER")}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-success/15 text-xs font-semibold text-success disabled:opacity-50">
-              <ShieldCheck className="h-3.5 w-3.5" /> Refund buyer</button>
-            <button type="button" disabled={resolve.isPending || !d} onClick={() => decide("RELEASE_TO_SELLER")}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-gold/15 text-xs font-semibold text-gold disabled:opacity-50">
-              <ArrowLeftRight className="h-3.5 w-3.5" /> Release to seller</button>
-          </div>
-          <div className="flex gap-2">
-            <input inputMode="numeric" value={buyerAmt} onChange={(e) => setBuyerAmt(e.target.value)} placeholder="Buyer's share (Ksh)"
-              className="h-10 min-w-0 flex-1 rounded-xl border border-border/60 bg-input px-3 text-xs" />
-            <button type="button" disabled={resolve.isPending || !d} onClick={() => decide("SPLIT")}
-              className="h-10 rounded-xl bg-surface-2 px-4 text-xs font-semibold disabled:opacity-50">Split</button>
-          </div>
-        </div>
-      )}
-    </article>
-  );
-}
-
-function StatusPill({ status }: { status: DisputeStatus }) {
-  const config: Record<DisputeStatus, { icon: typeof Clock; label: string; className: string }> = {
-    open: { icon: AlertTriangle, label: "Open", className: "bg-destructive/15 text-destructive" },
-    negotiating: { icon: MessageSquare, label: "Negotiating", className: "bg-gold/10 text-gold" },
-    under_review: { icon: Clock, label: "Escalated", className: "bg-gold/10 text-gold" },
-    resolved: { icon: CheckCircle2, label: "Resolved", className: "bg-success/15 text-success" },
-    rejected: { icon: XCircle, label: "Dismissed", className: "bg-surface-2 text-muted-foreground" },
-  };
-  const { icon: Icon, label, className } = config[status];
-  return (
-    <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${className}`}>
-      <Icon className="h-3 w-3" /> {label}
-    </span>
+      <Field label="Why?" hint={`The buyer and seller see this. At least ${MIN_NOTE} characters.`}>
+        <textarea
+          rows={3}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className={inputClass}
+        />
+      </Field>
+      <button type="button" disabled={settle.isPending} onClick={decide} className={wideGold}>
+        {settle.isPending ? "Settling…" : "Settle dispute"}
+      </button>
+      <AskDialog ask={ask} onClose={() => setAsk(null)} />
+    </div>
   );
 }

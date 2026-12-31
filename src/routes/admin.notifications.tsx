@@ -1,16 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { LogOut, Send, Loader2, Bell, Receipt, AlertTriangle, ShieldCheck, Settings2 } from "lucide-react";
+import { Bell } from "lucide-react";
 import { toast } from "sonner";
-import { PhoneFrame } from "@/components/zuno/PhoneFrame";
-import { TopBar } from "@/components/zuno/TopBar";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/common/StateViews";
 import { AdminGate } from "@/components/zuno/AdminGate";
-import { adminLogout } from "@/lib/admin-auth";
+import { AdminPage, AskDialog, type Ask } from "@/components/zuno/dash/admin";
+import { Circle, Field, Heading, Pills, inputClass, wideGold } from "@/components/zuno/dash/ui";
 import { useNotifications, useSendNotification } from "@/hooks/queries/useNotifications";
+import { errorMessage } from "@/lib/api/client";
 import type { Notification } from "@/types/models";
 
 export const Route = createFileRoute("/admin/notifications")({
-  head: () => ({ meta: [{ title: "Notifications — ZUNO Admin" }] }),
+  head: () => ({ meta: [{ title: "Announcements — ZUNO Admin" }] }),
   component: () => (
     <AdminGate>
       <AdminNotifications />
@@ -18,118 +19,104 @@ export const Route = createFileRoute("/admin/notifications")({
   ),
 });
 
-const TYPE_OPTIONS: { value: Notification["type"]; label: string; icon: typeof Bell }[] = [
-  { value: "system", label: "System", icon: Settings2 },
-  { value: "transaction", label: "Transaction", icon: Receipt },
-  { value: "dispute", label: "Dispute", icon: AlertTriangle },
-  { value: "kyc", label: "KYC", icon: ShieldCheck },
-];
+const ABOUT = {
+  General: "system",
+  Deals: "transaction",
+  Disputes: "dispute",
+  "Identity checks": "kyc",
+} as const satisfies Record<string, Notification["type"]>;
+type About = keyof typeof ABOUT;
 
-// NOTE: this mock has one shared notification inbox, not per-user targeting
-// — sending here appears in whatever browser has /app/notifications open.
-// Real per-user delivery needs a backend + push service.
+// The API sends this to every active account at once; there is no way to pick people.
 function AdminNotifications() {
-  const { data: notifications, isLoading } = useNotifications();
-  const sendNotification = useSendNotification();
-
+  const { data: inbox, isLoading, isError, refetch } = useNotifications();
+  const send = useSendNotification();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [type, setType] = useState<Notification["type"]>("system");
+  const [about, setAbout] = useState<About>("General");
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const ready = title.trim() !== "" && body.trim() !== "";
 
-  const canSend = title.trim().length > 0 && body.trim().length > 0;
-
-  function handleSend() {
-    if (!canSend) return;
-    sendNotification.mutate(
-      { title: title.trim(), body: body.trim(), type },
-      {
-        onSuccess: () => {
-          toast.success("Notification sent.");
-          setTitle("");
-          setBody("");
-        },
-        onError: () => toast.error("Couldn't send notification."),
-      },
-    );
-  }
+  const confirmSend = () =>
+    setAsk({
+      title: "Send this to everyone?",
+      text: `Every buyer and seller with an active account gets "${title.trim()}". You can't take it back.`,
+      confirm: "Send to everyone",
+      run: () =>
+        send.mutate(
+          { title: title.trim(), body: body.trim(), type: ABOUT[about] },
+          {
+            onSuccess: () => {
+              toast.success("Announcement sent.");
+              setTitle("");
+              setBody("");
+            },
+            onError: (e) => toast.error(errorMessage(e)),
+          },
+        ),
+    });
 
   return (
-    <PhoneFrame>
-      <TopBar
-        title="Notifications"
-        back="/admin"
-        right={
-          <button
-            type="button"
-            onClick={() => {
-              adminLogout();
-              window.location.reload();
-            }}
-            className="grid h-10 w-10 place-items-center rounded-xl bg-surface text-muted-foreground hover:bg-surface-2"
-            aria-label="Log out of admin"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        }
-      />
-
-      <div className="px-5 pt-4 pb-8">
-        <p className="mb-3 text-xs font-bold tracking-[0.18em] text-muted-foreground">SEND MANUAL NOTIFICATION</p>
-
-        <div className="mb-2 flex gap-1.5">
-          {TYPE_OPTIONS.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setType(value)}
-              className={`flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold ${
-                type === value ? "bg-gold text-gold-foreground" : "bg-surface text-muted-foreground"
-              }`}
-            >
-              <Icon className="h-3 w-3" /> {label}
-            </button>
-          ))}
+    <AdminPage
+      title="Announcements"
+      intro="Send a message to everyone on ZUNO. It shows up in their notifications."
+    >
+      <div className="space-y-5">
+        <div>
+          <p className="mb-2 text-[14px] font-medium">What is it about?</p>
+          <Pills
+            label="What is it about?"
+            items={Object.keys(ABOUT) as About[]}
+            value={about}
+            onChange={setAbout}
+          />
         </div>
-
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title"
-          className="mb-2 h-11 w-full rounded-xl border border-border/60 bg-input px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-gold/50"
-        />
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder="Message body…"
-          rows={3}
-          className="mb-2 w-full rounded-xl border border-border/60 bg-input p-3 text-sm outline-none placeholder:text-muted-foreground focus:border-gold/50"
-        />
+        <Field label="Title">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Message">
+          <textarea
+            rows={4}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
         <button
           type="button"
-          disabled={!canSend || sendNotification.isPending}
-          onClick={handleSend}
-          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-gold text-sm font-semibold text-gold-foreground disabled:opacity-40"
+          disabled={!ready || send.isPending}
+          onClick={confirmSend}
+          className={wideGold}
         >
-          {sendNotification.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Send
+          {send.isPending ? "Sending…" : "Send to everyone"}
         </button>
-
-        <p className="mb-2 mt-6 text-xs font-bold tracking-[0.18em] text-muted-foreground">RECENTLY SENT</p>
-        <div className="space-y-2">
-          {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-          {notifications?.slice(0, 8).map((n) => (
-            <div key={n.id} className="rounded-xl border border-border/40 bg-surface p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-sm font-semibold">{n.title}</p>
-                <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                  {n.type}
-                </span>
-              </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{n.body}</p>
-            </div>
-          ))}
-        </div>
       </div>
-    </PhoneFrame>
+
+      <Heading>Your latest notifications</Heading>
+      <div className="mt-3">
+        {isLoading ? (
+          <ListSkeleton rows={3} />
+        ) : isError ? (
+          <ErrorState description="Couldn't load your notifications." onRetry={() => refetch()} />
+        ) : !inbox?.length ? (
+          <EmptyState icon={Bell} title="Nothing yet" />
+        ) : (
+          <ul>
+            {inbox.slice(0, 8).map((n) => (
+              <li key={n.id} className="flex items-start gap-4 py-3">
+                <Circle icon={Bell} />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[15px] font-semibold leading-snug">{n.title}</p>
+                  <p className="break-words text-[13px] leading-snug text-muted-foreground">
+                    {n.body}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <AskDialog ask={ask} onClose={() => setAsk(null)} />
+    </AdminPage>
   );
 }
