@@ -11,7 +11,31 @@
 
 import cloudinary
 import cloudinary.uploader
+import cloudinary.utils
 import os
+import secrets
+
+PHOTO_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/heic'}
+
+
+def file_type(file):
+    """
+    What a file really is, read from its first bytes. The name and the type sent by the browser
+    are chosen by whoever uploads it, so they prove nothing. Returns None for anything unknown.
+    """
+    head = file.stream.read(16)
+    file.stream.seek(0)
+    if head.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+        return 'image/webp'
+    if head[4:8] == b'ftyp' and head[8:12] in (b'heic', b'heix', b'hevc', b'mif1', b'msf1'):
+        return 'image/heic'
+    if head.startswith(b'%PDF-'):
+        return 'application/pdf'
+    return None
 
 
 def _configure_cloudinary():
@@ -32,22 +56,23 @@ def _configure_cloudinary():
     )
 
 
+def signed_id_url(result):
+    """The private address of an 'authenticated' file."""
+    url, _ = cloudinary.utils.cloudinary_url(
+        result['public_id'], type='authenticated', resource_type=result.get('resource_type', 'image'),
+        version=result.get('version'), format=result.get('format'), sign_url=True, secure=True)
+    return url
+
+
 def upload_id_document(file, seller_id, document_type='id_front'):
     """
-    Uploads a KYC identity document to Cloudinary.
+    Uploads a KYC identity document to Cloudinary, locked.
 
-    Documents are stored in a private folder organized
-    by seller ID for easy admin review.
+    type='authenticated' means the file only opens through an address signed with our secret,
+    and the random name means it cannot be guessed from the account number either. The signed
+    address is stored in our database and shown only to admins.
 
-    Args:
-        file          : the file object from the request
-        seller_id     : seller's database ID
-        document_type : 'id_front', 'id_back', or 'selfie'
-
-    Returns dict with:
-        success  : True/False
-        url      : the Cloudinary URL if successful
-        error    : error message if failed
+    Returns { success, url } or { success: False, error }.
     """
     # Configure Cloudinary fresh before every upload
     _configure_cloudinary()
@@ -56,22 +81,17 @@ def upload_id_document(file, seller_id, document_type='id_front'):
         result = cloudinary.uploader.upload(
             file,
             folder=f"zuno/kyc/seller_{seller_id}",
-            public_id=document_type,
-            overwrite=True,
+            public_id=f"{document_type}_{secrets.token_urlsafe(12)}",
+            type='authenticated',
+            format='jpg',
+            overwrite=False,
             tags=[f"seller_{seller_id}", "kyc", document_type],
-            resource_type='auto'
+            resource_type='image'
         )
-
-        return {
-            'success': True,
-            'url': result['secure_url'],
-            'public_id': result['public_id']
-        }
+        return {'success': True, 'url': signed_id_url(result), 'public_id': result['public_id']}
 
     except Exception as e:
-        import traceback
         print(f"[CLOUDINARY] Upload failed: {str(e)}")
-        print(f"[CLOUDINARY] Full error: {traceback.format_exc()}")
         return {
             'success': False,
             'error': str(e)

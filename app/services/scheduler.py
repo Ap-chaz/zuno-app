@@ -7,6 +7,7 @@
 #   open_unconfirmed_deliveries        every hour    shipped, buyer never confirmed -> warn, start inspection
 #   expire_old_contracts               every hour    seller never answered   -> EXPIRED
 #   process_pending_payouts            every 2 min   send queued M-Pesa B2C payouts / refunds
+#   recover_missed_payments            every 5 min   buyer paid but the webhook never arrived -> fund
 #   flag_stuck_payouts                 every 15 min  payouts with no result   -> NEEDS_REVIEW
 #   lift_expired_suspensions           every hour    suspended_until passed   -> account active again
 #
@@ -209,34 +210,26 @@ def process_pending_payouts(app):
     with app.app_context():
         from app import mysql
         from app.services.mpesa import send_b2c_payment as mpesa_b2c
-        from app.services.intasend import is_intasend_configured, send_b2c_payment as intasend_b2c, check_payout_status as intasend_payout_status
+        from app.services.intasend import is_intasend_configured, send_b2c_payment as intasend_b2c
+        from app.services.payouts import payout_problem, refresh_from_intasend
 
         with job_lock('payouts') as got:
             if not got:
                 return
             cursor = mysql.connection.cursor()
             if is_intasend_configured():
-                cursor.execute(
-                    "SELECT id, conversation_id FROM payouts "
-                    "WHERE status = 'PROCESSING' AND conversation_id IS NOT NULL ORDER BY id LIMIT 20"
-                )
-                for proc in cursor.fetchall():
-                    st = intasend_payout_status(proc['conversation_id'])
-                    if not st:
-                        continue
-                    if st['state'] == 'COMPLETED':
-                        cursor.execute("""
-                            UPDATE payouts SET status = 'COMPLETED', mpesa_reference = %s,
-                                   completed_at = %s, failure_reason = NULL
-                            WHERE id = %s AND status = 'PROCESSING'
-                        """, (st['receipt'], datetime.now(), proc['id']))
-                        print(f"[PAYOUT] #{proc['id']} confirmed COMPLETED ({st['receipt']})")
-                    elif st['state'] == 'FAILED':
-                        cursor.execute("""
-                            UPDATE payouts SET status = 'FAILED', failure_reason = %s
-                            WHERE id = %s AND status = 'PROCESSING'
-                        """, (st['reason'], proc['id']))
-                        print(f"[PAYOUT] #{proc['id']} confirmed FAILED: {st['reason']}")
+                # NEEDS_REVIEW is included: IntaSend sometimes answers hours later, and until it
+                # does an admin might send the same money again.
+                cursor.execute("""
+                    SELECT * FROM payouts
+                    WHERE status IN ('PROCESSING', 'NEEDS_REVIEW') AND conversation_id IS NOT NULL
+                      AND processing_started_at > %s
+                    ORDER BY status = 'NEEDS_REVIEW', id LIMIT 30
+                """, (datetime.now() - timedelta(days=14),))
+                for payout in cursor.fetchall():
+                    state = refresh_from_intasend(payout, 'WORKER')
+                    if state in ('COMPLETED', 'FAILED'):
+                        print(f"[PAYOUT] #{payout['id']} confirmed {state}")
                 mysql.connection.commit()
 
             cursor.execute(
@@ -316,14 +309,55 @@ def process_pending_payouts(app):
                     cursor.execute(
                         "UPDATE payouts SET status = 'NEEDS_REVIEW', failure_reason = %s WHERE id = %s",
                         (result['message'][:500], payout_id))
+                    payout_problem(payout, 'PAYOUT_NEEDS_REVIEW', result['message'], 'WORKER')
                     print(f"[PAYOUT] #{payout_id} NEEDS REVIEW: {result['message']}")
                 else:
                     cursor.execute(
                         "UPDATE payouts SET status = 'FAILED', failure_reason = %s WHERE id = %s",
                         (result['message'][:500], payout_id))
+                    payout_problem(payout, 'PAYOUT_FAILED', result['message'], 'WORKER')
                     print(f"[PAYOUT FAILED] #{payout_id}: {result['message']}")
                 mysql.connection.commit()
             cursor.close()
+
+
+# ── 3b. Payments whose webhook never arrived ──────────────────
+
+def recover_missed_payments(app):
+    """
+    A buyer can pay, close the page, and the gateway's webhook can get lost. Without this the
+    money sits with the gateway and the deal stays unpaid. Cancelled deals are checked too, so a
+    payment that landed after the cancellation is reported for a refund instead of vanishing.
+    """
+    with app.app_context():
+        from app import mysql
+        from app.services.funding import check_gateway
+        from app.services.intasend import is_intasend_configured
+        from app.services.paystack import is_paystack_configured
+        if not (is_intasend_configured() or is_paystack_configured()):
+            return
+        with job_lock('missed_payments') as got:
+            if not got:
+                return
+            now = datetime.now()
+            cursor = mysql.connection.cursor()
+            cursor.execute("""
+                SELECT t.* FROM transactions t
+                JOIN (SELECT JSON_UNQUOTE(JSON_EXTRACT(payload, '$.transaction_id')) AS txn_id,
+                             MAX(id) AS last_id
+                      FROM mpesa_events
+                      WHERE kind IN ('INTASEND_INIT', 'PAYSTACK_INIT') AND created_at > NOW() - INTERVAL 24 HOUR
+                      GROUP BY txn_id) e ON e.txn_id = t.id
+                WHERE t.status = 'PENDING' OR (t.status = 'CANCELLED' AND t.cancelled_at > %s)
+                ORDER BY e.last_id DESC LIMIT 40
+            """, (now - timedelta(hours=2),))
+            waiting = cursor.fetchall()
+            mysql.connection.commit()
+            cursor.close()
+            for txn in waiting:
+                fresh = check_gateway(txn, force=True, source='WORKER')
+                if fresh['status'] == 'FUNDED' and txn['status'] == 'PENDING':
+                    print(f"[SCHEDULER] Recovered a missed payment for {txn['id']}")
 
 
 # ── 4. Payouts that never got a result ────────────────────────
@@ -351,6 +385,9 @@ def flag_stuck_payouts(app):
             mysql.connection.commit()
             cursor.close()
             if n:
+                from app.services.notify import notify_admins
+                notify_admins('Payouts need your attention',
+                              f"{n} payout(s) have had no answer from M-Pesa. Check the statement before retrying.")
                 print(f"[SCHEDULER] {n} payout(s) moved to NEEDS_REVIEW")
 
 
@@ -382,6 +419,8 @@ def _add_jobs(scheduler, app):
                       hours=1, id='expire_contracts', replace_existing=True)
     scheduler.add_job(process_pending_payouts, args=[app], trigger='interval',
                       minutes=2, id='process_payouts', replace_existing=True)
+    scheduler.add_job(recover_missed_payments, args=[app], trigger='interval',
+                      minutes=5, id='recover_missed_payments', replace_existing=True)
     scheduler.add_job(flag_stuck_payouts, args=[app], trigger='interval',
                       minutes=15, id='flag_stuck_payouts', replace_existing=True)
     scheduler.add_job(lift_expired_suspensions, args=[app], trigger='interval',

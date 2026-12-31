@@ -3,7 +3,7 @@
 # We use something called the "App Factory Pattern" - instead of creating the app directly at top level, we wrap it in a function called create_app(). This allows full control over configuration and makes testing much easier.
 # Everything connect through here
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_mysqldb import MySQL
 from flask_bcrypt import Bcrypt
 from flask_jwt_extended import JWTManager
@@ -53,11 +53,64 @@ def _check_secrets():
             "Missing or too-short secrets in environment: " + ", ".join(problems))
 
 
+def _ensure_admins(cur):
+    """
+    Admins come only from the environment, never from an address written in the code.
+
+    ADMIN_EMAILS / ADMIN_PHONES : promote accounts that have PROVED they own the address or number.
+        Without that check, whoever registered a listed address first would become an admin.
+    ADMIN_EMAIL + ADMIN_PASSWORD : create one admin account, or keep its password in step.
+    """
+    from app.utils.validators import normalize_phone
+
+    for em in [e.strip().lower() for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()]:
+        cur.execute("UPDATE users SET role = 'admin' WHERE LOWER(email) = %s AND role <> 'admin' "
+                    "AND email_verified = TRUE AND phone_verified = TRUE", (em,))
+    for ph in [p.strip() for p in os.getenv('ADMIN_PHONES', '').split(',') if p.strip()]:
+        cur.execute("UPDATE users SET role = 'admin' WHERE phone_number = %s AND role <> 'admin' "
+                    "AND phone_verified = TRUE", (normalize_phone(ph) or ph,))
+
+    email = (os.getenv('ADMIN_EMAIL') or '').strip().lower()
+    password = os.getenv('ADMIN_PASSWORD') or ''
+    if not email or not 8 <= len(password.encode('utf-8')) <= 72:
+        return
+    phone = normalize_phone((os.getenv('ADMIN_PHONE') or '+254799999999').strip()) or '+254799999999'
+    name = (os.getenv('ADMIN_NAME') or 'Zuno Admin').strip()
+    cur.execute("SELECT id, role, password_hash, email_verified FROM users WHERE LOWER(email) = %s", (email,))
+    row = cur.fetchone()
+    if not row:
+        cur.execute("SELECT id FROM users WHERE phone_number = %s", (phone,))
+        if cur.fetchone():
+            print("[ADMIN] ADMIN_PHONE already belongs to another account; admin account not created.")
+            return
+        cur.execute("""
+            INSERT INTO users (full_name, phone_number, email, email_verified, password_hash, role,
+                               is_active, is_verified, phone_verified, verification_status)
+            VALUES (%s, %s, %s, TRUE, %s, 'admin', TRUE, TRUE, TRUE, 'VERIFIED')
+        """, (name, phone, email, bcrypt.generate_password_hash(password).decode('utf-8')))
+        return
+    user_id, role, old_hash, email_verified = row
+    if role != 'admin' and not email_verified:
+        print("[ADMIN] ADMIN_EMAIL belongs to an account that never proved the address; not promoted.")
+        return
+    try:
+        same = bcrypt.check_password_hash(old_hash, password)
+    except ValueError:
+        same = False
+    if role == 'admin' and same:
+        return      # nothing to change, and changing the stored password would sign the admin out
+    new_hash = old_hash if same else bcrypt.generate_password_hash(password).decode('utf-8')
+    cur.execute("""
+        UPDATE users SET role = 'admin', password_hash = %s, is_active = TRUE,
+               phone_verified = TRUE, email_verified = TRUE, failed_logins = 0, locked_until = NULL
+        WHERE id = %s
+    """, (new_hash, user_id))
+
+
 def _ensure_schema():
     """Apply db/schema.sql idempotently on startup so fresh databases have all tables, and seed admin accounts."""
     import re
     import MySQLdb
-    from app.utils.validators import normalize_phone
     try:
         schema_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'db', 'schema.sql')
         if not os.path.exists(schema_path):
@@ -92,56 +145,16 @@ def _ensure_schema():
                 if e.args[0] != 1060:  # 1060 = another worker added it a moment ago
                     raise
 
-        # Promote any existing users listed in ADMIN_EMAILS or ADMIN_PHONES to role='admin'
-        admin_emails = [e.strip().lower() for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()]
-        admin_phones = [normalize_phone(p.strip()) or p.strip() for p in os.getenv('ADMIN_PHONES', '').split(',') if p.strip()]
-        for em in admin_emails:
-            cur.execute("UPDATE users SET role = 'admin', is_active = TRUE, phone_verified = TRUE, email_verified = TRUE WHERE LOWER(email) = %s", (em,))
-        for ph in admin_phones:
-            cur.execute("UPDATE users SET role = 'admin', is_active = TRUE, phone_verified = TRUE WHERE phone_number = %s", (ph,))
+        # Someone left waiting for a review with no documents to review can never be approved.
+        # Let them send their documents.
+        cur.execute("""
+            UPDATE users u LEFT JOIN kyc_submissions k ON k.seller_id = u.id
+            SET u.verification_status = 'UNVERIFIED'
+            WHERE u.verification_status = 'PENDING' AND k.id IS NULL
+        """)
 
-        # Seed or update a dedicated admin account if ADMIN_EMAIL and ADMIN_PASSWORD are provided
-        seed_email = (os.getenv('ADMIN_EMAIL') or '').strip().lower()
-        seed_password = os.getenv('ADMIN_PASSWORD') or ''
-        seed_phone = normalize_phone((os.getenv('ADMIN_PHONE') or '+254799999999').strip()) or '+254799999999'
-        seed_name = (os.getenv('ADMIN_NAME') or 'Zuno Admin').strip()
-        if seed_email and len(seed_password) >= 8:
-            pw_hash = bcrypt.generate_password_hash(seed_password).decode('utf-8')
-            cur.execute("SELECT id FROM users WHERE LOWER(email) = %s OR phone_number = %s LIMIT 1", (seed_email, seed_phone))
-            row = cur.fetchone()
-            if row:
-                cur.execute("""
-                    UPDATE users
-                    SET role = 'admin', password_hash = %s, is_active = TRUE,
-                        phone_verified = TRUE, email_verified = TRUE,
-                        failed_logins = 0, locked_until = NULL
-                    WHERE id = %s
-                """, (pw_hash, row[0]))
-            else:
-                cur.execute("""
-                    INSERT INTO users (full_name, phone_number, email, email_verified, password_hash, role, is_active, is_verified, phone_verified, verification_status)
-                    VALUES (%s, %s, %s, TRUE, %s, 'admin', TRUE, TRUE, TRUE, 'VERIFIED')
-                """, (seed_name, seed_phone, seed_email, pw_hash))
+        _ensure_admins(cur)
 
-        # Ensure verified sellers or specific accounts have seller role and reputation profile
-        cur.execute("""
-            UPDATE users
-            SET role = 'seller', is_verified = TRUE, seller_tier = 1
-            WHERE (email = 'vincentmwaniki11@gmail.com' OR phone_number = '+254143017541')
-        """)
-        cur.execute("""
-            UPDATE users
-            SET is_verified = TRUE, phone_verified = TRUE, email_verified = TRUE,
-                verification_status = 'VERIFIED',
-                seller_tier = GREATEST(COALESCE(seller_tier, 0), 1)
-            WHERE email IN ('alvanpeter29@gmail.com', 'escrowzuno@gmail.com', 'christiankamau001@gmail.com')
-        """)
-        cur.execute("""
-            UPDATE users
-            SET role = 'admin', is_verified = TRUE, phone_verified = TRUE, email_verified = TRUE,
-                verification_status = 'VERIFIED'
-            WHERE email = 'alvaninc.studio@gmail.com'
-        """)
         cur.execute("""
             INSERT IGNORE INTO seller_reputation (seller_id)
             SELECT id FROM users WHERE role = 'seller'
@@ -287,6 +300,16 @@ def create_app(run_scheduler=None):
     from app.utils.security import add_security_headers
     app.after_request(add_security_headers)
 
+    # Every endpoint expects a JSON object. A list or a bare word used to crash some of them.
+    @app.before_request
+    def json_must_be_an_object():
+        if request.path.startswith('/api/') and request.mimetype == 'application/json' \
+                and request.content_length:
+            body = request.get_json(silent=True)
+            if body is not None and not isinstance(body, dict):
+                return jsonify({'error': 'Send a JSON object.', 'message': 'Send a JSON object.',
+                                'code': 'VALIDATION_ERROR', 'status': 400}), 400
+
     # ── GLOBAL ERROR HANDLERS ─────────────────────────────────
     # Register clean JSON error responses for all HTTP errors
     from app.utils.errors import register_error_handlers
@@ -301,6 +324,23 @@ def create_app(run_scheduler=None):
 # resolve the parameters and imports.
 # jwt is the JWTManager instance created at the top of this file.
 # Flask-JWT-Extended calls these automatically when token errors occur.
+
+@jwt.token_in_blocklist_loader
+def token_in_blocklist(jwt_header, jwt_data):
+    from app.utils.auth import token_is_revoked
+    return token_is_revoked(jwt_data)
+
+
+@jwt.revoked_token_loader
+def revoked_token_callback(jwt_header, jwt_data):
+    """The password was changed, or the account was suspended or removed."""
+    return jsonify({
+        'error': 'Session ended',
+        'message': 'Your session has ended. Please log in again.',
+        'code': 'SESSION_ENDED',
+        'status': 401
+    }), 401
+
 
 @jwt.unauthorized_loader
 def missing_token_callback(error):

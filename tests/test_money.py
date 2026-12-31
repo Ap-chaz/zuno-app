@@ -24,16 +24,16 @@ def setup_pending(H, db, amount=1000):
 # ── Safaricom callback hardening ─────────────────────────────
 def test_callback_wrong_secret_rejected(client, H, db):
     s, b, t = setup_pending(H, db)
-    assert cb(client, 'nope', 'CK1', 1013).status_code == 404
+    assert cb(client, 'nope', 'CK1', 1025).status_code == 404
     assert db.one("SELECT status FROM transactions WHERE id=%s", (t,))['status'] == 'PENDING'
 
 
 def test_callback_funds_once_and_replay_is_harmless(client, H, db):
     s, b, t = setup_pending(H, db)
-    assert cb(client, SECRET, 'CK1', 1013).status_code == 200
+    assert cb(client, SECRET, 'CK1', 1025).status_code == 200
     row = db.one("SELECT status, payment_reference FROM transactions WHERE id=%s", (t,))
     assert row == {'status': 'FUNDED', 'payment_reference': 'RCP1'}
-    cb(client, SECRET, 'CK1', 1013)  # replay
+    cb(client, SECRET, 'CK1', 1025)  # replay
     assert db.one("SELECT status FROM transactions WHERE id=%s", (t,))['status'] == 'FUNDED'
 
 
@@ -45,7 +45,7 @@ def test_callback_wrong_amount_does_not_fund(client, H, db):
 
 def test_callback_failure_code_does_not_fund(client, H, db):
     s, b, t = setup_pending(H, db)
-    cb(client, SECRET, 'CK1', 1013, code=1032)
+    cb(client, SECRET, 'CK1', 1025, code=1032)
     assert db.one("SELECT status FROM transactions WHERE id=%s", (t,))['status'] == 'PENDING'
 
 
@@ -54,8 +54,8 @@ def test_receipt_cannot_fund_two_transactions(client, H, db):
     t2 = H.make_txn(s, b, status='PENDING')
     db.x("INSERT INTO mpesa_events (kind, reference, payload) VALUES ('STK_REQUEST','CK2',%s)",
          (json.dumps({'transaction_id': t2}),))
-    cb(client, SECRET, 'CK1', 1013, receipt='SAME')
-    cb(client, SECRET, 'CK2', 1013, receipt='SAME')
+    cb(client, SECRET, 'CK1', 1025, receipt='SAME')
+    cb(client, SECRET, 'CK2', 1025, receipt='SAME')
     assert db.one("SELECT status FROM transactions WHERE id=%s", (t2,))['status'] == 'PENDING'
 
 
@@ -69,7 +69,7 @@ def test_release_pays_seller_exactly_once(app, H, db):
     assert r1.ok and not r2.ok
     p = db.q("SELECT payout_type, amount, mpesa_number FROM payouts WHERE transaction_id=%s", (t,))
     assert len(p) == 1 and p[0]['payout_type'] == 'SELLER_RELEASE'
-    assert int(p[0]['amount']) == 988 and p[0]['mpesa_number'] == s['phone']
+    assert int(p[0]['amount']) == 975 and p[0]['mpesa_number'] == s['phone']
 
 
 def test_refund_goes_to_buyer_phone_not_seller(app, H, db):
@@ -79,7 +79,7 @@ def test_refund_goes_to_buyer_phone_not_seller(app, H, db):
         assert settle_transaction(t, REFUND, ('DISPUTED',), 'test').ok
     p = db.one("SELECT * FROM payouts WHERE transaction_id=%s", (t,))
     assert p['payout_type'] == 'BUYER_REFUND' and p['mpesa_number'] == b['phone']
-    assert int(p['amount']) == 1013
+    assert int(p['amount']) == 1025
 
 
 def test_split_pays_both_and_cannot_exceed_escrow(app, H, db):
@@ -152,7 +152,7 @@ def test_negotiation_accept_pays_both_correctly(client, H, db):
     assert r.status_code == 200, r.get_json()
     rows = {p['payout_type']: p for p in db.q("SELECT * FROM payouts WHERE transaction_id=%s", (t,))}
     assert int(rows['SPLIT_BUYER']['amount']) == 300 and rows['SPLIT_BUYER']['mpesa_number'] == b['phone']
-    assert int(rows['SPLIT_SELLER']['amount']) == 688 and rows['SPLIT_SELLER']['mpesa_number'] == s['phone']
+    assert int(rows['SPLIT_SELLER']['amount']) == 675 and rows['SPLIT_SELLER']['mpesa_number'] == s['phone']
     assert db.one("SELECT status FROM transactions WHERE id=%s", (t,))['status'] == 'RESOLVED'
     # cannot accept twice
     assert client.post(f'/api/negotiation/{d}/offer/{oid}/respond', headers=s['h'], json={'response': 'ACCEPTED'}).status_code == 400
@@ -187,12 +187,12 @@ def test_admin_refund_goes_to_buyer(client, H, db):
                     json={'resolution': 'REFUND_BUYER', 'admin_notes': 'Seller sent the wrong item, clear evidence.'})
     assert r.status_code == 200
     p = db.one("SELECT * FROM payouts WHERE transaction_id=%s", (t,))
-    assert p['mpesa_number'] == b['phone'] and int(p['amount']) == 1013
+    assert p['mpesa_number'] == b['phone'] and int(p['amount']) == 1025
 
 
 # ── Tiers ────────────────────────────────────────────────────
 def test_tier_limits_and_admin_upgrade(client, H, db):
-    s = H.make_user('seller', tier=1); b = H.make_user('buyer'); a = H.make_admin()
+    s = H.make_user('seller', tier=1); b = H.make_user('buyer', verified_kyc=True); a = H.make_admin()
     mk = lambda amt: client.post('/api/contracts/create', headers=b['h'], json={
         'seller_id': s['id'], 'item_name': 'TV', 'agreed_amount': amt,
         'buyer_expectations': 'A 55 inch TV, boxed, with warranty', 'delivery_method': 'PLATFORM_COURIER'})
@@ -229,8 +229,43 @@ def test_fee_quote_matches_what_a_deal_is_charged(client):
     r = client.get('/api/transactions/quote?amount=1000')
     assert r.status_code == 200
     q = r.get_json()
-    assert (q['buyer_pays'], q['seller_receives']) == (1013, 988)
-    assert client.get('/api/transactions/quote?amount=5').status_code == 400
+    assert (q['buyer_pays'], q['seller_receives']) == (1025, 975)
+    assert q['fee_percent'] == 5
+    assert client.get('/api/transactions/quote?amount=199').status_code == 400
+
+
+def test_small_deals_pay_the_minimum_fee(client):
+    from app.utils.helpers import calculate_fees
+    for amount, fee, buyer, seller in ((200, 30, 215, 185), (500, 30, 515, 485), (600, 30, 615, 585),
+                                       (1000, 50, 1025, 975), (3000, 150, 3075, 2925)):
+        f = calculate_fees(amount)
+        assert (f['total_fee'], f['buyer_pays'], f['seller_receives']) == (fee, buyer, seller)
+        q = client.get(f'/api/transactions/quote?amount={amount}').get_json()
+        assert (q['platform_fee'], q['buyer_pays'], q['seller_receives']) == (fee, buyer, seller)
+
+
+def test_every_finished_deal_covers_intasend_costs():
+    """IntaSend: 3% of what the buyer pays in, Ksh 10 to pay the seller out."""
+    from app.utils.helpers import calculate_fees
+    for amount in [*range(200, 20001), 50000, 250000, 1000000]:
+        f = calculate_fees(amount)
+        assert f['total_fee'] > f['buyer_pays'] * 0.03 + 10, amount
+
+
+def test_deal_agreed_below_the_minimum_cannot_be_created(client, H, db):
+    s = H.make_user('seller', tier=1); b = H.make_user('buyer', verified_kyc=True)
+    r = client.post('/api/contracts/create', headers=b['h'], json={
+        'seller_id': s['id'], 'item_name': 'Pen', 'agreed_amount': 200,
+        'buyer_expectations': 'A blue pen, new and still in its pack', 'delivery_method': 'IN_PERSON'})
+    assert r.status_code == 201, r.get_json()
+    cid = r.get_json()['contract_id']
+    db.x("UPDATE deal_contracts SET status='AGREED', agreed_amount=10 WHERE id=%s", (cid,))
+    r = client.post('/api/transactions/create', headers=s['h'], json={'contract_id': cid})
+    assert r.status_code == 400 and 'Minimum' in r.get_json()['error'], r.get_json()
+    db.x("UPDATE deal_contracts SET agreed_amount=200 WHERE id=%s", (cid,))
+    r = client.post('/api/transactions/create', headers=s['h'], json={'contract_id': cid})
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()['fee_breakdown']['buyer_pays'] == 215
 
 
 # ── Status check asks Safaricom when the callback never arrives ──
@@ -249,7 +284,7 @@ def test_status_check_funds_when_safaricom_says_paid(client, H, db, monkeypatch)
     assert r.status_code == 200 and r.get_json()['is_paid'] is True
     assert db.one("SELECT status FROM transactions WHERE id=%s", (t,))['status'] == 'FUNDED'
     # the real receipt arriving later replaces the placeholder, no false alarm
-    cb(client, SECRET, 'CK1', 1013, receipt='REAL1')
+    cb(client, SECRET, 'CK1', 1025, receipt='REAL1')
     row = db.one("SELECT status, payment_reference FROM transactions WHERE id=%s", (t,))
     assert row == {'status': 'FUNDED', 'payment_reference': 'REAL1'}
 
@@ -278,7 +313,7 @@ def test_my_transactions_shows_sellers_payout_state(client, H, db):
     s = H.make_user('seller', tier=1); b = H.make_user('buyer')
     t = H.make_txn(s, b, status='COMPLETED')
     db.x("INSERT INTO payouts (seller_id, transaction_id, payout_type, amount, mpesa_number, status) "
-         "VALUES (%s,%s,'SELLER_RELEASE',988,'254700000000','COMPLETED')", (s['id'], t))
+         "VALUES (%s,%s,'SELLER_RELEASE',975,'254700000000','COMPLETED')", (s['id'], t))
     rows = client.get('/api/transactions/my', headers=s['h']).get_json()['transactions']
     assert rows[0]['payout_status'] == 'COMPLETED'
     # the buyer does not see the seller's payout state

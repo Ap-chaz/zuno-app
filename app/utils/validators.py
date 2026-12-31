@@ -12,6 +12,7 @@
 # If valid:   (True, None)
 # If invalid: (False, "human readable error message")
 
+import math
 import re
 
 
@@ -60,14 +61,17 @@ def validate_phone(phone):
     return True, None
 
 
+MIN_DEAL_KES = 200
+
+
 def validate_amount(amount):
     """
     Validates a transaction amount.
-    Must be a number between Ksh 10 and Ksh 1,000,000.
+    Must be a number between Ksh 200 and Ksh 1,000,000.
 
-    Why a minimum of Ksh 10?
-    Allows low-value testing and small marketplace deals while
-    filtering out zero/negative amounts.
+    Why a minimum of Ksh 200?
+    Every deal carries at least a Ksh 30 fee (see calculate_fees).
+    Below Ksh 200 that would be too large a part of the price.
 
     Why a maximum of Ksh 1,000,000?
     Very high-value transactions need additional verification.
@@ -78,11 +82,14 @@ def validate_amount(amount):
     except (TypeError, ValueError):
         return False, "Amount must be a valid number"
 
+    if not math.isfinite(amount):      # "inf" and "nan" are numbers to Python
+        return False, "Amount must be a valid number"
+
     if amount != int(amount):
         return False, "Amount must be a whole number of shillings"
 
-    if amount < 10:
-        return False, "Minimum transaction amount is Ksh 10"
+    if amount < MIN_DEAL_KES:
+        return False, f"Minimum transaction amount is Ksh {MIN_DEAL_KES}"
 
     if amount > 1_000_000:
         return False, "Maximum transaction amount is Ksh 1,000,000"
@@ -99,8 +106,11 @@ def validate_password(password):
     overly strict password rules cause people to forget
     passwords and lock themselves out.
     """
-    if not password or len(password) < 8:
+    if not isinstance(password, str) or len(password) < 8:
         return False, "Password must be at least 8 characters"
+
+    if len(password.encode('utf-8')) > 72:      # the most bcrypt can store
+        return False, "Password is too long. Use 72 characters or fewer"
 
     if not re.search(r'[A-Za-z]', password):
         return False, "Password must contain at least one letter"
@@ -124,7 +134,7 @@ def validate_required_fields(data, fields):
     This single function replaces writing 10 individual
     'if not data.get(field)' checks in every route.
     """
-    if not data:
+    if not data or not hasattr(data, 'get'):
         return False, "Request body is empty"
 
     for field in fields:
@@ -152,3 +162,19 @@ def validate_delivery_method(method):
         return False, f"Delivery method must be one of: {', '.join(valid_methods)}"
 
     return True, None
+
+
+_EMAIL_RE = re.compile(r"^[^@\s<>,;:\"']+@[^@\s<>,;:\"']+\.[A-Za-z]{2,}$")
+
+
+def valid_email(email):
+    """A single, plain address. Rejects anything that could smuggle in a second recipient."""
+    return bool(email) and len(email) <= 190 and bool(_EMAIL_RE.match(email))
+
+
+def bounded_int(value, default, low, high):
+    """A whole number from a query string, kept inside low..high. Rubbish becomes the default."""
+    try:
+        return max(low, min(int(value), high))
+    except (TypeError, ValueError):
+        return default

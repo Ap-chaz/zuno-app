@@ -20,7 +20,6 @@
 
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import (
-    create_access_token,
     jwt_required,
     get_jwt_identity
 )
@@ -29,16 +28,19 @@ from app.utils.validators import (
     validate_phone,
     validate_password,
     validate_required_fields,
-    normalize_phone
+    normalize_phone,
+    valid_email
 )
+from app.utils.auth import issue_token
 from app.utils.errors import err
-from app.utils.helpers import tier_limit
-from app.utils.security import check_rate_limit
-from app.services.sms import send_otp
+from app.utils.helpers import SUPPORT_EMAIL, tier_limit
+from app.utils.security import check_rate_limit, is_rate_limited
+from app.services.sms import send_otp, sms_enabled
 from datetime import datetime, timedelta
 import hmac
 import hashlib
 import os
+import re
 import secrets
 
 OTP_MAX_ATTEMPTS = 3
@@ -85,15 +87,18 @@ def register():
         return err("role must be 'buyer' or 'seller'", 400, 'VALIDATION_ERROR')
 
     email = (data.get('email') or '').strip().lower() or None
-    if email and ('@' not in email or len(email) > 190):
+    if email and not valid_email(email):
         return err('Enter a valid email address', 400, 'VALIDATION_ERROR')
 
+    business_name = str(data.get('business_name') or '').strip()[:190] or None
+
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT id, phone_verified FROM users WHERE phone_number = %s OR (%s IS NOT NULL AND email = %s)",
-                   (phone, email, email))
+    cursor.execute("SELECT id, phone_verified, role, is_active FROM users "
+                   "WHERE phone_number = %s OR (%s IS NOT NULL AND email = %s) "
+                   "ORDER BY phone_verified DESC", (phone, email, email))
     existing = cursor.fetchone()
     if existing:
-        if not existing.get('phone_verified'):
+        if not existing['phone_verified'] and existing['is_active'] and existing['role'] != 'admin':
             # If the user's previous signup timed out before phone verification,
             # let them re-register with the same phone/email to complete OTP.
             password_hash = bcrypt.generate_password_hash(data['password']).decode('utf-8')
@@ -104,7 +109,7 @@ def register():
                         business_name = %s, role = %s
                     WHERE id = %s
                 """, (str(data['full_name']).strip()[:150], phone, email, password_hash,
-                      (data.get('business_name') or None) if role == 'seller' else None, role, existing['id']))
+                      business_name if role == 'seller' else None, role, existing['id']))
                 if role == 'seller':
                     cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (existing['id'],))
                 mysql.connection.commit()
@@ -128,7 +133,7 @@ def register():
                                business_name, role)
             VALUES (%s, %s, %s, %s, %s, %s)
         """, (str(data['full_name']).strip()[:150], phone, email, password_hash,
-              (data.get('business_name') or None) if role == 'seller' else None, role))
+              business_name if role == 'seller' else None, role))
         user_id = cursor.lastrowid
         if role == 'seller':
             cursor.execute("INSERT INTO seller_reputation (seller_id) VALUES (%s)", (user_id,))
@@ -201,6 +206,52 @@ def _user_payload(user):
     }
 
 
+def _use_otp(cursor, phone, code):
+    """
+    Spend the current code for this phone. Returns None when it was right, else an error response.
+    Each guess is counted BEFORE it is compared, so many guesses sent at once cannot slip past
+    the limit. The caller commits.
+    """
+    if is_rate_limited(f"otp:{phone}", 20, 60):
+        return err('Too many attempts for this account. Try again in an hour.', 429, 'OTP_LOCKED')
+    now = datetime.now()
+    cursor.execute("""
+        UPDATE otp_verifications SET attempts = attempts + 1
+        WHERE phone_number = %s AND verified_at IS NULL AND attempts < %s AND expires_at >= %s
+    """, (phone, OTP_MAX_ATTEMPTS, now))
+    counted = cursor.rowcount == 1
+    mysql.connection.commit()
+    cursor.execute("SELECT * FROM otp_verifications WHERE phone_number = %s", (phone,))
+    rec = cursor.fetchone()
+    if not counted:
+        if not rec or rec['verified_at'] is not None:
+            return err('No active verification code. Please request a new one.', 400, 'OTP_INVALID')
+        if rec['expires_at'] < now:
+            return err('Verification code has expired. Please request a new one.', 400, 'OTP_EXPIRED')
+        return err('Too many incorrect attempts. Please request a new code.', 429, 'OTP_LOCKED')
+    if not hmac.compare_digest(rec['otp_code'], _hash_otp(phone, str(code).strip())):
+        left = max(OTP_MAX_ATTEMPTS - rec['attempts'], 0)
+        return err(f"Incorrect code. {left} attempts remaining.", 400, 'OTP_INVALID')
+    # Single use: only one request can flip verified_at from NULL
+    cursor.execute("UPDATE otp_verifications SET verified_at = %s "
+                   "WHERE phone_number = %s AND verified_at IS NULL", (now, phone))
+    if cursor.rowcount != 1:
+        mysql.connection.rollback()
+        return err('This code was already used.', 400, 'OTP_INVALID')
+    return None
+
+
+def _password_matches(password_hash, password):
+    try:
+        return bcrypt.check_password_hash(password_hash, str(password))
+    except ValueError:      # longer than bcrypt allows, so it cannot be anyone's password
+        return False
+
+
+def _suspended():
+    return err(f"Your account has been suspended. Email {SUPPORT_EMAIL}", 403, 'SUSPENDED')
+
+
 @auth_bp.route('/verify-otp', methods=['POST'])
 def verify_otp():
     """
@@ -221,45 +272,27 @@ def verify_otp():
         return err('Enter a valid Kenyan phone number', 400, 'VALIDATION_ERROR')
 
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT * FROM otp_verifications WHERE phone_number = %s", (phone,))
-    rec = cursor.fetchone()
-
-    if not rec or rec['verified_at'] is not None:
+    problem = _use_otp(cursor, phone, data['otp_code'])
+    if problem:
         cursor.close()
-        return err('No active verification code. Please request a new one.', 400, 'OTP_INVALID')
-    if rec['attempts'] >= OTP_MAX_ATTEMPTS:
-        cursor.close()
-        return err('Too many incorrect attempts. Please request a new code.', 429, 'OTP_LOCKED')
-    if datetime.now() > rec['expires_at']:
-        cursor.close()
-        return err('Verification code has expired. Please request a new one.', 400, 'OTP_EXPIRED')
-
-    if not hmac.compare_digest(rec['otp_code'], _hash_otp(phone, str(data['otp_code']).strip())):
-        cursor.execute("UPDATE otp_verifications SET attempts = attempts + 1 "
-                       "WHERE phone_number = %s", (phone,))
-        mysql.connection.commit()
-        cursor.close()
-        left = max(OTP_MAX_ATTEMPTS - (rec['attempts'] + 1), 0)
-        return err(f"Incorrect code. {left} attempts remaining.", 400, 'OTP_INVALID')
-
-    # Single use: only one request can flip verified_at from NULL
-    cursor.execute("UPDATE otp_verifications SET verified_at = %s "
-                   "WHERE phone_number = %s AND verified_at IS NULL", (datetime.now(), phone))
-    if cursor.rowcount != 1:
-        mysql.connection.rollback()
-        cursor.close()
-        return err('This code was already used.', 400, 'OTP_INVALID')
+        return problem
+    # The same code goes out by SMS and by email. It only proves the email address when SMS is
+    # off and email was the one way to receive it.
     # verification_status stays UNVERIFIED: it only moves when KYC documents are submitted
-    cursor.execute("UPDATE users SET phone_verified = TRUE, email_verified = IF(email IS NOT NULL, TRUE, email_verified) WHERE phone_number = %s", (phone,))
+    cursor.execute("UPDATE users SET phone_verified = TRUE, "
+                   "email_verified = IF(email IS NOT NULL AND %s, TRUE, email_verified) "
+                   "WHERE phone_number = %s", (not sms_enabled(), phone))
     mysql.connection.commit()
     cursor.execute("SELECT * FROM users WHERE phone_number = %s", (phone,))
     user = cursor.fetchone()
     cursor.close()
     if not user:
         return err('Account not found', 404, 'NOT_FOUND')
+    if not user['is_active']:
+        return _suspended()
 
     return jsonify({'message': 'Phone number verified.',
-                    'token': create_access_token(identity=str(user['id'])),
+                    'token': issue_token(user),
                     'user': _user_payload(user)}), 200
 
 
@@ -298,14 +331,14 @@ def login():
     if not user:
         cursor.close()
         # burn comparable time so account existence is not obvious
-        bcrypt.generate_password_hash(str(password))
+        bcrypt.generate_password_hash(str(password).encode('utf-8')[:72])
         return bad
 
     if user.get('locked_until') and user['locked_until'] > datetime.now():
         cursor.close()
         return err('Too many failed attempts. Try again in a few minutes.', 429, 'ACCOUNT_LOCKED')
 
-    if not bcrypt.check_password_hash(user['password_hash'], str(password)):
+    if not _password_matches(user['password_hash'], password):
         cursor.execute("""
             UPDATE users SET
                    locked_until = IF(failed_logins + 1 >= %s, %s, locked_until),
@@ -325,8 +358,7 @@ def login():
             mysql.connection.commit()
         else:
             cursor.close()
-            return err('Your account has been suspended. Contact support@zuno.co.ke',
-                       403, 'SUSPENDED')
+            return _suspended()
 
     if not user['phone_verified']:
         cursor.close()
@@ -344,7 +376,7 @@ def login():
     cursor.close()
 
     return jsonify({'message': 'Login successful',
-                    'token': create_access_token(identity=str(user['id'])),
+                    'token': issue_token(user),
                     'user': _user_payload(user)}), 200
 
 
@@ -391,44 +423,26 @@ def reset_password():
     if not data.get('new_password'):
         return err('Enter your new password', 400, 'VALIDATION_ERROR')
 
+    valid, error = validate_password(data['new_password'])
+    if not valid:
+        return err(error, 400, 'VALIDATION_ERROR')
+
     cursor = mysql.connection.cursor()
     if '@' in identifier:
-        cursor.execute("SELECT id, phone_number, email FROM users WHERE LOWER(email) = %s", (identifier.lower(),))
+        cursor.execute("SELECT id, phone_number FROM users WHERE LOWER(email) = %s", (identifier.lower(),))
     else:
         phone = normalize_phone(identifier) or identifier
-        cursor.execute("SELECT id, phone_number, email FROM users WHERE phone_number = %s", (phone,))
+        cursor.execute("SELECT id, phone_number FROM users WHERE phone_number = %s", (phone,))
     user_row = cursor.fetchone()
     if not user_row:
         cursor.close()
-        return err('Account not found.', 404, 'NOT_FOUND')
+        # The same answer as for an account that has no code, so accounts cannot be looked up here
+        return err('No active verification code. Please request a new one.', 400, 'OTP_INVALID')
 
-    phone = user_row['phone_number']
-
-    valid, error = validate_password(data['new_password'])
-    if not valid:
+    problem = _use_otp(cursor, user_row['phone_number'], data['otp_code'])
+    if problem:
         cursor.close()
-        return err(error, 400, 'VALIDATION_ERROR')
-
-    cursor.execute("SELECT * FROM otp_verifications WHERE phone_number = %s", (phone,))
-    rec = cursor.fetchone()
-    if not rec or rec['verified_at'] is not None or datetime.now() > rec['expires_at']:
-        cursor.close()
-        return err('That code is not valid any more. Request a new one.', 400, 'OTP_INVALID')
-    if rec['attempts'] >= OTP_MAX_ATTEMPTS:
-        cursor.close()
-        return err('Too many incorrect attempts. Request a new code.', 429, 'OTP_LOCKED')
-    if not hmac.compare_digest(rec['otp_code'], _hash_otp(phone, str(data['otp_code']).strip())):
-        cursor.execute("UPDATE otp_verifications SET attempts = attempts + 1 WHERE phone_number = %s", (phone,))
-        mysql.connection.commit()
-        cursor.close()
-        return err('Incorrect code.', 400, 'OTP_INVALID')
-
-    cursor.execute("UPDATE otp_verifications SET verified_at = %s WHERE phone_number = %s AND verified_at IS NULL",
-                   (datetime.now(), phone))
-    if cursor.rowcount != 1:
-        mysql.connection.rollback()
-        cursor.close()
-        return err('That code was already used.', 400, 'OTP_INVALID')
+        return problem
     new_hash = bcrypt.generate_password_hash(data['new_password']).decode('utf-8')
     # Proving the code also proves the phone; unlock a locked-out account too.
     cursor.execute("UPDATE users SET password_hash = %s, phone_verified = TRUE, failed_logins = 0, "
@@ -514,39 +528,57 @@ def update_profile():
     }
     """
     user_id = get_jwt_identity()
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     if not data:
         return jsonify({'error': 'No data provided'}), 400
 
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT full_name, email, role, verification_status FROM users WHERE id = %s", (user_id,))
+    me = cursor.fetchone()
+    cursor.close()
+    if not me:
+        return err('User not found', 404, 'NOT_FOUND')
+
     # Only allow these fields to be updated
-    # Never allow phone_number, role, or is_verified
-    # to be changed through this endpoint
-    allowed_fields = ['full_name', 'business_name', 'bio', 'email']
+    # Never allow phone_number or is_verified to be changed through this endpoint
+    limits = {'full_name': 150, 'business_name': 190, 'bio': 1000, 'email': 190}
     updates = {}
+    for field, limit in limits.items():
+        if data.get(field) is not None:
+            updates[field] = str(data[field]).strip()[:limit]
 
-    for field in allowed_fields:
-        if field in data and data[field] is not None:
-            updates[field] = str(data[field]).strip()
+    if 'full_name' in updates:
+        if not updates['full_name']:
+            return err('Full name is required', 400, 'VALIDATION_ERROR')
+        if updates['full_name'] == me['full_name']:
+            del updates['full_name']
+        elif me['verification_status'] in ('VERIFIED', 'PENDING'):
+            # We checked this name against an ID. Changing it afterwards would let a verified
+            # account trade under somebody else's name.
+            return err(f"Your name was checked against your ID and cannot be changed. "
+                       f"Email {SUPPORT_EMAIL} if it is wrong.", 400, 'NAME_LOCKED')
 
-    # Allow switching between buyer and seller roles (never to admin)
-    req_role = (data.get('role') or '').lower()
-    if req_role in ('buyer', 'seller'):
+    # Allow switching between buyer and seller roles (never to or from admin)
+    req_role = str(data.get('role') or '').lower()
+    if req_role in ('buyer', 'seller') and me['role'] != 'admin':
         updates['role'] = req_role
 
-    if not updates:
-        return jsonify({'error': 'No valid fields to update'}), 400
-
-    # Build dynamic SQL update statement
-    # This safely handles any combination of fields being updated
-    set_clause = ', '.join([f"{field} = %s" for field in updates.keys()])
-    values = list(updates.values()) + [user_id]
     if 'email' in updates:
         updates['email'] = updates['email'].lower() or None
-        if updates['email'] and '@' not in updates['email']:
+        if updates['email'] and not valid_email(updates['email']):
             return err('Enter a valid email address', 400, 'VALIDATION_ERROR')
-        set_clause = ', '.join([f"{field} = %s" for field in updates.keys()]) + ', email_verified = FALSE'
-        values = list(updates.values()) + [user_id]
+        if updates['email'] == (me['email'] or None):
+            del updates['email']
+        else:
+            updates['email_verified'] = False
+
+    if not updates:
+        return jsonify({'message': 'Profile updated successfully'}), 200
+
+    # Column names come from the fixed list above, never from the request
+    set_clause = ', '.join([f"{field} = %s" for field in updates.keys()])
+    values = list(updates.values()) + [user_id]
     cursor = mysql.connection.cursor()
     try:
         cursor.execute(
@@ -612,12 +644,15 @@ def verify_email():
         "token": "a3F9k2P8x7Q1b4D8c2E5f6G7h8I9j0K1L2M3n4O5"
     }
     """
-    data = request.get_json()
+    rate_limit_error = check_rate_limit(10, 1, scope='verify_email')
+    if rate_limit_error:
+        return rate_limit_error
+    data = request.get_json(silent=True)
     
     if not data or not data.get('token'):
         return jsonify({'error': 'Verification token is required'}), 400
     
-    token = data['token'].strip()
+    token = str(data['token']).strip()
     
     cursor = mysql.connection.cursor()
     
@@ -638,6 +673,11 @@ def verify_email():
             'error': 'Invalid verification link. '
                      'Please request a new one.'
         }), 404
+    
+    # ── The link was for an address the account no longer uses ─
+    if str(record['email']).lower() != str(record['user_email'] or '').lower():
+        cursor.close()
+        return jsonify({'error': 'Invalid verification link. Please request a new one.'}), 404
     
     # ── Token already used ────────────────────────────────────
     if record['verified_at'] is not None:
@@ -701,7 +741,10 @@ def resend_verification_email():
         "email": "jane@gmail.com"
     }
     """
-    data = request.get_json()
+    rate_limit_error = check_rate_limit(3, 1, scope='resend_verification_email')
+    if rate_limit_error:
+        return rate_limit_error
+    data = request.get_json(silent=True)
     
     if not data or not data.get('email'):
         return jsonify({'error': 'Email address is required'}), 400
@@ -711,7 +754,7 @@ def resend_verification_email():
         SELECT id, full_name, email, email_verified
         FROM users
         WHERE email = %s
-    """, (data['email'].strip().lower(),))
+    """, (str(data['email']).strip().lower(),))
     
     user = cursor.fetchone()
     cursor.close()
@@ -719,16 +762,10 @@ def resend_verification_email():
     # Always return success even if email not found
     # This prevents attackers from discovering which
     # emails are registered on the platform
-    if not user:
+    if not user or user['email_verified']:
         return jsonify({
             'message': 'If that email is registered, '
                        'a verification link has been sent.'
-        }), 200
-    
-    if user['email_verified']:
-        return jsonify({
-            'message': 'This email is already verified. '
-                       'You can log in normally.'
         }), 200
     
     # Send new verification email
@@ -770,6 +807,9 @@ def submit_kyc():
         business_type      : INDIVIDUAL / SMALL_BUSINESS / COMPANY
         kra_pin            : KRA tax PIN
     """
+    rate_limit_error = check_rate_limit(6, 10, scope='kyc_submit')
+    if rate_limit_error:
+        return rate_limit_error
     user_id = get_jwt_identity()
 
     # For file uploads we use request.form and request.files
@@ -777,23 +817,41 @@ def submit_kyc():
     form = request.form
     files = request.files
 
-    # Validate required form fields
-    if not form.get('national_id_number'):
-        return jsonify({'error': 'National ID number is required'}), 400
+    id_number = re.sub(r'\s+', '', form.get('national_id_number') or '').upper()
+    if not id_number:
+        return err('National ID number is required', 400, 'VALIDATION_ERROR')
+    if not re.match(r'^[A-Z0-9/-]{5,20}$', id_number):
+        return err('Enter the ID or passport number exactly as it is on the document.',
+                   400, 'VALIDATION_ERROR')
+    legal_name = (form.get('full_name') or '').strip()[:150]
+    if not legal_name:
+        return err('Full name as on ID is required', 400, 'VALIDATION_ERROR')
+    birth = None
+    if (form.get('date_of_birth') or '').strip():
+        try:
+            birth = datetime.strptime(form['date_of_birth'].strip(), '%Y-%m-%d').date()
+        except ValueError:
+            return err('Enter your date of birth as it is on your ID.', 400, 'VALIDATION_ERROR')
+        if birth.year < 1900 or birth >= datetime.now().date():
+            return err('Enter your date of birth as it is on your ID.', 400, 'VALIDATION_ERROR')
+    business_name = (form.get('business_name') or '').strip()[:190] or None
+    business_type = form.get('business_type') or 'INDIVIDUAL'
+    if business_type not in ('INDIVIDUAL', 'SMALL_BUSINESS', 'COMPANY'):
+        business_type = 'INDIVIDUAL'
+    kra_pin = (form.get('kra_pin') or '').strip()[:30] or None
 
-    if not form.get('full_name'):
-        return jsonify({'error': 'Full name as on ID is required'}), 400
-
-    # Validate required files
-    if 'id_front' not in files:
-        return jsonify({
-            'error': 'Front photo of National ID is required'
-        }), 400
-
-    if 'selfie' not in files:
-        return jsonify({
-            'error': 'Selfie holding your ID is required'
-        }), 400
+    # The files are checked by what is inside them, not by their name or what the browser says
+    from app.services.upload import PHOTO_TYPES, file_type, upload_id_document
+    photos = {k: files.get(k) for k in ('id_front', 'selfie', 'id_back')}
+    if not photos['id_front'] or not photos['id_front'].filename:
+        return err('Front photo of National ID is required', 400, 'VALIDATION_ERROR')
+    if not photos['selfie'] or not photos['selfie'].filename:
+        return err('Selfie holding your ID is required', 400, 'VALIDATION_ERROR')
+    if photos['id_back'] and not photos['id_back'].filename:
+        photos['id_back'] = None
+    for photo in photos.values():
+        if photo and file_type(photo) not in PHOTO_TYPES:
+            return err('Each document must be a JPG, PNG or WEBP photo.', 400, 'INVALID_FILE_TYPE')
 
     cursor = mysql.connection.cursor()
 
@@ -817,104 +875,50 @@ def submit_kyc():
             'status': 'VERIFIED'
         }), 200
 
-    # Upload documents to Cloudinary
-    from app.services.upload import upload_id_document
-
-    # Upload ID front
-    id_front_result = upload_id_document(
-        files['id_front'],
-        user_id,
-        'id_front'
-    )
-    if not id_front_result['success']:
-        cursor.close()
-        return jsonify({
-            'error': 'Failed to upload ID photo. Please try again.'
-        }), 500
-
-    # Upload selfie
-    selfie_result = upload_id_document(
-        files['selfie'],
-        user_id,
-        'selfie'
-    )
-    if not selfie_result['success']:
-        cursor.close()
-        return jsonify({
-            'error': 'Failed to upload selfie. Please try again.'
-        }), 500
-
-    # Upload ID back if provided
-    id_back_url = None
-    if 'id_back' in files:
-        id_back_result = upload_id_document(
-            files['id_back'],
-            user_id,
-            'id_back'
-        )
-        if id_back_result['success']:
-            id_back_url = id_back_result['url']
-
-    # Check if submission already exists
-    cursor.execute(
-        "SELECT id FROM kyc_submissions WHERE seller_id = %s",
-        (user_id,)
-    )
+    cursor.execute("SELECT id, status FROM kyc_submissions WHERE seller_id = %s", (user_id,))
     existing = cursor.fetchone()
+    # Documents under review must not change while an admin is looking at them: the admin would
+    # approve papers they never saw.
+    if existing and user['verification_status'] == 'PENDING' and existing['status'] != 'REJECTED':
+        cursor.close()
+        return err('Your documents are already being reviewed.', 409, 'KYC_PENDING')
 
-    if existing:
-        # Update existing submission (resubmission after rejection)
-        cursor.execute("""
-            UPDATE kyc_submissions SET
-                full_name = %s,
-                national_id_number = %s,
-                date_of_birth = %s,
-                id_front_url = %s,
-                id_back_url = %s,
-                selfie_url = %s,
-                business_name = %s,
-                business_type = %s,
-                kra_pin = %s,
-                status = 'RESUBMITTED',
-                submitted_at = %s,
-                reviewed_at = NULL,
-                reviewed_by = NULL,
-                review_notes = NULL,
-                rejection_reason = NULL
-            WHERE seller_id = %s
-        """, (
-            form.get('full_name').strip(),
-            form.get('national_id_number').strip(),
-            form.get('date_of_birth', None),
-            id_front_result['url'],
-            id_back_url,
-            selfie_result['url'],
-            form.get('business_name', None),
-            form.get('business_type', 'INDIVIDUAL'),
-            form.get('kra_pin', None),
-            datetime.now(),
-            user_id
-        ))
-    else:
-        # New submission
-        cursor.execute("""
-            INSERT INTO kyc_submissions (
-                seller_id, full_name, national_id_number,
-                date_of_birth, id_front_url, id_back_url,
-                selfie_url, business_name, business_type, kra_pin
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-        """, (
-            user_id,
-            form.get('full_name').strip(),
-            form.get('national_id_number').strip(),
-            form.get('date_of_birth', None),
-            id_front_result['url'],
-            id_back_url,
-            selfie_result['url'],
-            form.get('business_name', None),
-            form.get('business_type', 'INDIVIDUAL'),
-            form.get('kra_pin', None)
-        ))
+    # One person, one verified account
+    cursor.execute("""
+        SELECT id FROM users WHERE id <> %s AND verification_status = 'VERIFIED'
+          AND REPLACE(UPPER(national_id), ' ', '') = %s LIMIT 1
+    """, (user_id, id_number))
+    if cursor.fetchone():
+        cursor.close()
+        return err(f"This ID number is already used on another account. "
+                   f"Email {SUPPORT_EMAIL} if you need help.", 409, 'ID_IN_USE')
+    mysql.connection.commit()
+
+    urls = {}
+    for kind, photo in photos.items():
+        if not photo:
+            urls[kind] = None
+            continue
+        uploaded = upload_id_document(photo, user_id, kind)
+        if not uploaded['success']:
+            cursor.close()
+            return err('We could not upload your photos. Please try again.', 502, 'UPLOAD_FAILED')
+        urls[kind] = uploaded['url']
+
+    cursor.execute("""
+        INSERT INTO kyc_submissions (seller_id, full_name, national_id_number, date_of_birth,
+            id_front_url, id_back_url, selfie_url, business_name, business_type, kra_pin,
+            status, submitted_at)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'SUBMITTED',%s)
+        ON DUPLICATE KEY UPDATE
+            full_name = VALUES(full_name), national_id_number = VALUES(national_id_number),
+            date_of_birth = VALUES(date_of_birth), id_front_url = VALUES(id_front_url),
+            id_back_url = VALUES(id_back_url), selfie_url = VALUES(selfie_url),
+            business_name = VALUES(business_name), business_type = VALUES(business_type),
+            kra_pin = VALUES(kra_pin), status = 'RESUBMITTED', submitted_at = VALUES(submitted_at),
+            reviewed_at = NULL, reviewed_by = NULL, review_notes = NULL, rejection_reason = NULL
+    """, (user_id, legal_name, id_number, birth, urls['id_front'], urls['id_back'], urls['selfie'],
+          business_name, business_type, kra_pin, datetime.now()))
 
     # Update user verification status to PENDING
     cursor.execute("""
@@ -925,9 +929,9 @@ def submit_kyc():
             business_name = COALESCE(%s, business_name)
         WHERE id = %s
     """, (
-        form.get('national_id_number').strip(),
-        id_front_result['url'],
-        form.get('business_name', None),
+        id_number,
+        urls['id_front'],
+        business_name,
         user_id
     ))
 
@@ -943,7 +947,7 @@ def submit_kyc():
         'status': 'PENDING',
         'documents_uploaded': {
             'id_front': '✅ Uploaded',
-            'id_back': '✅ Uploaded' if id_back_url else '⚠️ Not provided',
+            'id_back': '✅ Uploaded' if urls['id_back'] else '⚠️ Not provided',
             'selfie': '✅ Uploaded'
         },
         'next_steps': [
@@ -1046,8 +1050,11 @@ def _notify_admins_of_kyc(seller_name, seller_phone):
             admin['phone_number'],
             f"Zuno KYC: New verification submission from "
             f"{seller_name} ({seller_phone}). "
-            f"Log in to review at /api/admin/kyc/pending"
+            f"Log in to Zuno to review it."
         )
+    from app.services.notify import notify_admins
+    notify_admins('New identity check', f"{seller_name} sent their documents for review.")
+
 
 # ══════════════════════════════════════════════════════════════
 # PRIVATE HELPER FUNCTION

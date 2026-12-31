@@ -113,6 +113,15 @@ def update_reputation_metrics(seller_id):
     stats = cursor.fetchone()
     total = stats['total'] or 0
 
+    # Ratings can arrive with the buyer's approval or later, so they are always recounted here
+    cursor.execute("""
+        UPDATE seller_reputation SET
+            total_ratings = (SELECT COUNT(*) FROM ratings WHERE seller_id = %s),
+            average_rating = COALESCE((SELECT ROUND(AVG(score), 2) FROM ratings WHERE seller_id = %s), 0)
+        WHERE seller_id = %s
+    """, (seller_id, seller_id, seller_id))
+    mysql.connection.commit()
+
     if total == 0:
         cursor.close()
         return

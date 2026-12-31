@@ -5,12 +5,38 @@
 # Instead of writing the same logic in 10 different places,
 # we write it once here and import it wherever needed.
 
+import re
 import secrets
 import string
 import os
 import math
 from datetime import datetime
 from app import mysql
+
+# Every "contact us" on the server uses this one address.
+SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', '').strip() or 'escrowzuno@gmail.com'
+
+# IntaSend cannot send less than this to an M-Pesa number.
+MIN_PAYOUT_KES = 10
+
+
+def mask_contact(value):
+    """A phone or email that is safe to print in the server log."""
+    value = str(value or '')
+    if '@' in value:
+        name, _, domain = value.partition('@')
+        return f"{name[:2]}***@{domain}"
+    return f"{value[:6]}***{value[-2:]}" if len(value) > 8 else '***'
+
+
+def mask_codes(text):
+    """
+    Hides sign-in codes. Anyone who can read the live server's log could otherwise use one to
+    take over an account. On your own computer the code stays visible, so you can still test.
+    """
+    if not (os.getenv('RAILWAY_ENVIRONMENT') or os.getenv('RAILWAY_ENVIRONMENT_NAME')):
+        return text
+    return re.sub(r'\b\d{6}\b', '******', str(text))
 
 
 def generate_transaction_id():
@@ -33,6 +59,16 @@ def generate_transaction_id():
     return f"ZNO-{date_part}-{random_part}"
 
 
+def platform_fee_percent():
+    """ZUNO's total fee as a percentage. The buyer and the seller each pay a share of it."""
+    return float(os.getenv('PLATFORM_FEE_PERCENT', 5))
+
+
+def min_fee_kes():
+    """Smallest total fee on any deal, in shillings. Covers IntaSend's costs on small deals."""
+    return int(os.getenv('MIN_FEE_KES', 30))
+
+
 def calculate_fees(amount):
     """
     Calculates the financial breakdown for a Zuno transaction in WHOLE shillings.
@@ -42,22 +78,27 @@ def calculate_fees(amount):
     the callback reports are always identical.
 
     Rules:
-      total_fee       = round(amount * PLATFORM_FEE_PERCENT / 100)
+      total_fee       = round(amount * PLATFORM_FEE_PERCENT / 100), at least MIN_FEE_KES
       buyer_fee_share = ceil(total_fee * BUYER_FEE_SHARE_PERCENT / 100)
       seller_fee_share = total_fee - buyer_fee_share
       buyer_pays      = amount + buyer_fee_share
       seller_receives = amount - seller_fee_share
 
-    Example - Ksh 3,000 at 2.5% split 50/50:
-      total_fee 75, buyer share 38, seller share 37
-      buyer pays 3,038, seller receives 2,963, Zuno keeps 75
+    Example - Ksh 3,000 at 5% split 50/50:
+      total_fee 150, buyer share 75, seller share 75
+      buyer pays 3,075, seller receives 2,925, Zuno keeps 150
+
+    Example - Ksh 200 (5% would be 10, so the Ksh 30 minimum applies):
+      buyer pays 215, seller receives 185, Zuno keeps 30
+
+    src/lib/fees.ts in zuno-app must use the same numbers.
     """
-    fee_percent = float(os.getenv('PLATFORM_FEE_PERCENT', 2.5))
+    fee_percent = platform_fee_percent()
     buyer_share_percent = float(os.getenv('BUYER_FEE_SHARE_PERCENT', 50))
 
     amount = int(round(float(amount)))
 
-    total_fee = int(math.floor(amount * fee_percent / 100 + 0.5))
+    total_fee = max(min_fee_kes(), int(math.floor(amount * fee_percent / 100 + 0.5)))
     buyer_fee = int(math.ceil(total_fee * buyer_share_percent / 100))
     seller_fee = total_fee - buyer_fee
 

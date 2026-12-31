@@ -17,15 +17,19 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import mysql
-from app.utils.helpers import log_transaction_action, tier_limit
+from app.utils.helpers import SUPPORT_EMAIL, log_transaction_action, tier_limit
 from app.utils.validators import validate_required_fields
 from app.utils.errors import err
 from app.services.notify import notify_phone
 from app.services.sms import send_sms
 from app.services.escrow import settle_transaction, RELEASE, REFUND, SPLIT
+from app.services.intasend import is_intasend_configured
+from app.services.payouts import complete_payout, refresh_from_intasend
 from datetime import datetime, timedelta
 
 admin_bp = Blueprint('admin', __name__)
+
+KYC_WAITING = ('SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'RESUBMITTED')
 
 
 def require_admin(f):
@@ -235,6 +239,11 @@ def resolve_dispute(dispute_id):
         notify_phone(phone, 'Dispute decided', text.replace('Zuno: ', '', 1), 'dispute', dispute_id)
 
     if resolution == 'REFUND_BUYER':
+        cursor = mysql.connection.cursor()
+        cursor.execute("UPDATE seller_reputation SET strike_count = strike_count + 1 WHERE seller_id = %s",
+                       (dispute['seller_id'],))
+        mysql.connection.commit()
+        cursor.close()
         _tell(dispute['buyer_phone'], f"Zuno: Your dispute for '{item}' was resolved in your "
                  f"favor. A full refund of Ksh {int(dispute['buyer_pays']):,} is being sent to your M-Pesa.")
         _tell(dispute['seller_phone'], f"Zuno: The dispute for '{item}' was decided in the "
@@ -303,10 +312,8 @@ def get_metrics():
         SELECT
             (SELECT COUNT(*) FROM users WHERE role = 'seller') as total_sellers,
             (SELECT COUNT(*) FROM users WHERE role = 'seller' AND is_verified = TRUE) as verified_sellers,
-            GREATEST(
-                (SELECT COUNT(*) FROM kyc_submissions WHERE status IN ('SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'RESUBMITTED')),
-                (SELECT COUNT(*) FROM users WHERE verification_status = 'PENDING')
-            ) as pending_verification
+            (SELECT COUNT(*) FROM kyc_submissions WHERE status IN ('SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'RESUBMITTED'))
+                as pending_verification
     """)
     user_metrics = cursor.fetchone()
 
@@ -362,72 +369,19 @@ def verify_seller(user_id):
         "notes": "ID documents verified successfully."
     }
     """
-    data = request.get_json()
-
-    valid, error = validate_required_fields(
-        data, ['decision']
-    )
+    data = request.get_json(silent=True)
+    valid, error = validate_required_fields(data, ['decision'])
     if not valid:
-        return jsonify({'error': error}), 400
-
-    if data['decision'] not in ['APPROVED', 'REJECTED']:
-        return jsonify({
-            'error': 'Decision must be APPROVED or REJECTED'
-        }), 400
+        return err(error, 400, 'VALIDATION_ERROR')
 
     cursor = mysql.connection.cursor()
-    cursor.execute(
-        "SELECT * FROM users WHERE id = %s",
-        (user_id,)
-    )
-    user = cursor.fetchone()
-
-    if not user:
-        cursor.close()
-        return jsonify({'error': 'User not found'}), 404
-
-    if data['decision'] == 'APPROVED':
-        cursor.execute("""
-            UPDATE users SET
-                verification_status = 'VERIFIED',
-                is_verified = TRUE,
-                seller_tier = 1,
-                verified_at = %s,
-                verification_notes = %s
-            WHERE id = %s
-        """, (datetime.now(), data.get('notes', ''), user_id))
-
-        send_sms(
-            user['phone_number'],
-            f"Zuno: Congratulations {user['full_name']}! "
-            f"Your account has been verified. "
-            f"You now have a Verified Seller badge and "
-            f"can accept deals up to Ksh {tier_limit(1):,}. "
-            f"Keep building your reputation!"
-        )
-    else:
-        cursor.execute("""
-            UPDATE users SET
-                verification_status = 'REJECTED',
-                verification_notes = %s
-            WHERE id = %s
-        """, (data.get('notes', 'Documents not accepted'), user_id))
-
-        send_sms(
-            user['phone_number'],
-            f"Zuno: Your verification request was not approved. "
-            f"Reason: {data.get('notes', 'Documents not accepted')}. "
-            f"Please resubmit with correct documents."
-        )
-
-    mysql.connection.commit()
+    cursor.execute("SELECT id FROM kyc_submissions WHERE seller_id = %s", (user_id,))
+    row = cursor.fetchone()
     cursor.close()
-
-    return jsonify({
-        'message': f"Seller verification {data['decision'].lower()}.",
-        'user_id': user_id,
-        'decision': data['decision']
-    }), 200
+    if not row:
+        return err('This person has not sent any documents to check.', 400, 'NO_DOCUMENTS')
+    notes = str(data.get('notes') or '').strip()
+    return _decide_kyc(row['id'], data['decision'], notes, notes or 'Documents not accepted')
 
 
 # ══════════════════════════════════════════════════════════════
@@ -449,7 +403,7 @@ def suspend_user(user_id):
         "days": 30
     }
     """
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     valid, error = validate_required_fields(
         data, ['reason']
@@ -495,7 +449,7 @@ def suspend_user(user_id):
         f"Zuno: Your account has been suspended for "
         f"{suspend_days} days. "
         f"Reason: {data['reason']}. "
-        f"Contact support@zuno.co.ke to appeal."
+        f"Email {SUPPORT_EMAIL} to appeal."
     )
 
     return jsonify({
@@ -522,30 +476,16 @@ def get_pending_kyc():
     cursor = mysql.connection.cursor()
 
     cursor.execute("""
-        SELECT
-            COALESCE(k.id, u.id) as id,
-            u.id as seller_id,
-            COALESCE(k.full_name, u.full_name) as full_name,
-            COALESCE(k.national_id_number, u.national_id, 'N/A') as national_id_number,
-            k.date_of_birth,
-            COALESCE(k.id_front_url, u.id_document_url) as id_front_url,
-            k.id_back_url,
-            k.selfie_url,
-            COALESCE(k.business_name, u.business_name) as business_name,
-            COALESCE(k.business_type, 'INDIVIDUAL') as business_type,
-            k.kra_pin,
-            COALESCE(k.status, u.verification_status) as status,
-            COALESCE(k.submitted_at, u.created_at) as submitted_at,
-            u.phone_number,
-            u.email,
-            u.seller_tier,
-            u.verification_status
-        FROM users u
-        LEFT JOIN kyc_submissions k ON k.seller_id = u.id
-        WHERE u.verification_status = 'PENDING'
-           OR (k.status IN ('SUBMITTED', 'PENDING', 'UNDER_REVIEW', 'RESUBMITTED'))
-        ORDER BY COALESCE(k.submitted_at, u.created_at) ASC
-    """)
+        SELECT k.id, k.seller_id, k.full_name, k.national_id_number, k.date_of_birth,
+               k.id_front_url, k.id_back_url, k.selfie_url,
+               COALESCE(k.business_name, u.business_name) AS business_name,
+               k.business_type, k.kra_pin, k.status, k.submitted_at,
+               u.phone_number, u.email, u.seller_tier, u.verification_status, u.role,
+               u.full_name AS account_name
+        FROM kyc_submissions k JOIN users u ON u.id = k.seller_id
+        WHERE k.status IN %s
+        ORDER BY k.submitted_at ASC
+    """, (KYC_WAITING,))
 
     submissions = cursor.fetchall()
     cursor.close()
@@ -601,159 +541,102 @@ def review_kyc(submission_id):
         "rejection_reason": "Please resubmit a clear, well-lit photo of your National ID."
     }
     """
-    admin_id = get_jwt_identity()
-    data = request.get_json()
-
-    valid, error = validate_required_fields(
-        data, ['decision', 'review_notes']
-    )
+    data = request.get_json(silent=True)
+    valid, error = validate_required_fields(data, ['decision', 'review_notes'])
     if not valid:
-        return jsonify({'error': error}), 400
+        return err(error, 400, 'VALIDATION_ERROR')
+    if data['decision'] == 'REJECTED' and not data.get('rejection_reason'):
+        return err('rejection_reason is required when rejecting. '
+                   'The seller needs to know what to fix.', 400, 'VALIDATION_ERROR')
+    return _decide_kyc(submission_id, data['decision'], str(data['review_notes']).strip(),
+                       str(data.get('rejection_reason') or '').strip())
 
-    if data['decision'] not in ['APPROVED', 'REJECTED']:
-        return jsonify({
-            'error': 'Decision must be APPROVED or REJECTED'
-        }), 400
 
-    # Rejection requires a reason
-    if data['decision'] == 'REJECTED' and \
-       not data.get('rejection_reason'):
-        return jsonify({
-            'error': 'rejection_reason is required when rejecting. '
-                     'The seller needs to know what to fix.'
-        }), 400
+def _decide_kyc(submission_id, decision, notes, reason):
+    """
+    Approve or reject ONE set of documents that is waiting for a decision.
 
-    cursor = mysql.connection.cursor()
-
-    # Get the KYC submission
-    cursor.execute("""
-        SELECT k.*, u.phone_number, u.full_name
-        FROM kyc_submissions k
-        JOIN users u ON u.id = k.seller_id
-        WHERE k.id = %s
-    """, (submission_id,))
-
-    submission = cursor.fetchone()
-
-    if not submission:
-        cursor.execute("SELECT id as seller_id, phone_number, full_name FROM users WHERE id = %s", (submission_id,))
-        u = cursor.fetchone()
-        if u:
-            submission = {'seller_id': u['seller_id'], 'phone_number': u['phone_number'], 'full_name': u['full_name']}
-
-    if not submission:
-        cursor.close()
-        return jsonify({'error': 'KYC submission not found'}), 404
-
+    The id is always a submission id. It used to fall back to an account id, so a decision could
+    land on a different person who happened to have that number.
+    """
+    if decision not in ('APPROVED', 'REJECTED'):
+        return err('Decision must be APPROVED or REJECTED', 400, 'VALIDATION_ERROR')
+    admin_id = get_jwt_identity()
     now = datetime.now()
+    cursor = mysql.connection.cursor()
+    cursor.execute("""
+        SELECT k.*, u.phone_number, u.role
+        FROM kyc_submissions k JOIN users u ON u.id = k.seller_id
+        WHERE k.id = %s FOR UPDATE
+    """, (submission_id,))
+    sub = cursor.fetchone()
 
-    if data['decision'] == 'APPROVED':
-        # Update KYC submission
+    problem = None
+    if not sub:
+        problem = err('KYC submission not found', 404, 'NOT_FOUND')
+    elif sub['status'] not in KYC_WAITING:
+        problem = err(f"These documents were already {sub['status'].lower()}.", 409, 'BAD_STATE')
+    elif decision == 'APPROVED' and not (sub['id_front_url'] and sub['selfie_url']):
+        problem = err('The ID photo or the selfie is missing. Reject and ask for them again.',
+                      400, 'NO_DOCUMENTS')
+    elif decision == 'APPROVED':
         cursor.execute("""
-            UPDATE kyc_submissions SET
-                status = 'APPROVED',
-                reviewed_by = %s,
-                review_notes = %s,
-                reviewed_at = %s,
-                approved_at = %s
-            WHERE id = %s OR seller_id = %s
-        """, (
-            admin_id,
-            data.get('review_notes', 'Documents verified.'),
-            now, now,
-            submission_id,
-            submission['seller_id']
-        ))
-
-        # Update user — award verified badge, activate seller role, and increase tier
-        cursor.execute("""
-            UPDATE users SET
-                verification_status = 'VERIFIED',
-                is_verified = TRUE,
-                role = IF(role = 'admin', 'admin', 'seller'),
-                seller_tier = 1,
-                verified_at = %s,
-                verification_notes = %s
-            WHERE id = %s
-        """, (
-            now,
-            data.get('review_notes', 'Documents verified.'),
-            submission['seller_id']
-        ))
-        cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (submission['seller_id'],))
-
-        mysql.connection.commit()
+            SELECT id FROM users WHERE id <> %s AND verification_status = 'VERIFIED'
+              AND REPLACE(UPPER(national_id), ' ', '') = REPLACE(UPPER(%s), ' ', '') LIMIT 1
+        """, (sub['seller_id'], sub['national_id_number']))
+        if cursor.fetchone():
+            problem = err('This ID number is already verified on another account.', 409, 'ID_IN_USE')
+    if problem:
+        mysql.connection.rollback()
         cursor.close()
+        return problem
 
-        # Notify user of approval
-        from app.services.sms import send_sms
-        send_sms(
-            submission['phone_number'],
-            f"Zuno: Congratulations {submission['full_name']}! "
-            f"Your KYC verification has been approved. "
-            f"Your account is now fully verified. "
-            f"You can now create, buy, and sell with protected escrow on Zuno."
-        )
-        notify_phone(submission['phone_number'], 'Identity verified',
-                     'Your verification was approved. You can now transact on Zuno.', 'kyc')
-
-        return jsonify({
-            'message': f"KYC approved for {submission['full_name']}. "
-                       f"Account is now fully verified.",
-            'submission_id': submission_id,
-            'seller_id': submission['seller_id'],
-            'decision': 'APPROVED'
-        }), 200
-
+    if decision == 'APPROVED':
+        cursor.execute("""
+            UPDATE kyc_submissions SET status = 'APPROVED', reviewed_by = %s, review_notes = %s,
+                   reviewed_at = %s, approved_at = %s WHERE id = %s
+        """, (admin_id, notes, now, now, submission_id))
+        # The account shows the name on the ID. A buyer stays a buyer: turning them into a seller
+        # locked them out of the pages where they pay.
+        cursor.execute("""
+            UPDATE users SET verification_status = 'VERIFIED', is_verified = TRUE, full_name = %s,
+                   seller_tier = GREATEST(seller_tier, 1), verified_at = %s, verification_notes = %s
+            WHERE id = %s
+        """, (sub['full_name'], now, notes, sub['seller_id']))
+        if sub['role'] == 'seller':
+            cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (sub['seller_id'],))
     else:
-        # REJECTED
         cursor.execute("""
-            UPDATE kyc_submissions SET
-                status = 'REJECTED',
-                reviewed_by = %s,
-                review_notes = %s,
-                rejection_reason = %s,
-                reviewed_at = %s
-            WHERE id = %s OR seller_id = %s
-        """, (
-            admin_id,
-            data.get('review_notes', ''),
-            data['rejection_reason'],
-            now,
-            submission_id,
-            submission['seller_id']
-        ))
-
-        # Update user status back to allow resubmission
+            UPDATE kyc_submissions SET status = 'REJECTED', reviewed_by = %s, review_notes = %s,
+                   rejection_reason = %s, reviewed_at = %s WHERE id = %s
+        """, (admin_id, notes, reason, now, submission_id))
         cursor.execute("""
-            UPDATE users SET
-                verification_status = 'REJECTED',
-                verification_notes = %s
-            WHERE id = %s
-        """, (data['rejection_reason'], submission['seller_id']))
+            UPDATE users SET verification_status = 'REJECTED', is_verified = FALSE, seller_tier = 0,
+                   verification_notes = %s WHERE id = %s
+        """, (reason, sub['seller_id']))
+    mysql.connection.commit()
+    cursor.close()
 
-        mysql.connection.commit()
-        cursor.close()
+    name = sub['full_name']
+    if decision == 'APPROVED':
+        send_sms(sub['phone_number'],
+                 f"Zuno: Congratulations {name}! Your identity check was approved. "
+                 f"You can now buy and sell with protected escrow on Zuno.")
+        notify_phone(sub['phone_number'], 'Identity verified',
+                     'Your verification was approved. You can now transact on Zuno.', 'kyc')
+        return jsonify({'message': f"KYC approved for {name}. Account is now fully verified.",
+                        'submission_id': submission_id, 'seller_id': sub['seller_id'],
+                        'decision': 'APPROVED'}), 200
 
-        # Notify seller of rejection with clear reason
-        from app.services.sms import send_sms
-        send_sms(
-            submission['phone_number'],
-            f"Zuno: Your verification was not approved. "
-            f"Reason: {data['rejection_reason']} "
-            f"Please resubmit with corrected documents at "
-            f"POST /api/auth/kyc/submit"
-        )
-        notify_phone(submission['phone_number'], 'Verification not approved',
-                     f"Reason: {data['rejection_reason']}. Please resubmit with corrected documents.", 'kyc')
+    send_sms(sub['phone_number'],
+             f"Zuno: Your identity check was not approved. Reason: {reason} "
+             f"Log in to Zuno and send your documents again.")
+    notify_phone(sub['phone_number'], 'Verification not approved',
+                 f"Reason: {reason}. Please resubmit with corrected documents.", 'kyc')
+    return jsonify({'message': f"KYC rejected for {name}. They have been told why.",
+                    'submission_id': submission_id, 'decision': 'REJECTED',
+                    'rejection_reason': reason}), 200
 
-        return jsonify({
-            'message': f"KYC rejected for {submission['full_name']}. "
-                       f"Seller has been notified with reason.",
-            'submission_id': submission_id,
-            'decision': 'REJECTED',
-            'rejection_reason': data['rejection_reason']
-        }), 200
 
 # ══════════════════════════════════════════════════════════════
 # ENDPOINT 8 — SET SELLER TIER (business verification → Tier 2)
@@ -865,26 +748,39 @@ def retry_payout(payout_id):
     """
     data = request.get_json(silent=True) or {}
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT status FROM payouts WHERE id = %s", (payout_id,))
+    cursor.execute("SELECT * FROM payouts WHERE id = %s", (payout_id,))
     row = cursor.fetchone()
+    cursor.close()
     if not row:
-        cursor.close()
         return err('Payout not found', 404, 'NOT_FOUND')
     if row['status'] not in ('FAILED', 'NEEDS_REVIEW'):
-        cursor.close()
         return err(f"Payout is {row['status']}; only FAILED or NEEDS_REVIEW can be retried.",
                    400, 'BAD_STATE')
+    # Ask IntaSend first: sending again while the first one is still moving would pay twice
+    if row['conversation_id'] and is_intasend_configured():
+        state = refresh_from_intasend(row, f"ADMIN:{get_jwt_identity()}")
+        if state == 'COMPLETED':
+            return err('IntaSend says this money was already sent, so it is now marked as paid.',
+                       409, 'ALREADY_PAID')
+        if state == 'PENDING':
+            return err('IntaSend is still working on this payout. Try again later.', 409, 'STILL_SENDING')
     if row['status'] == 'NEEDS_REVIEW' and data.get('confirmed_not_paid') is not True:
-        cursor.close()
         return err('Confirm in the M-Pesa portal that this was NOT paid, then send '
                    '{"confirmed_not_paid": true}.', 400, 'CONFIRM_REQUIRED')
+    cursor = mysql.connection.cursor()
     cursor.execute("""
         UPDATE payouts SET status = 'PENDING', failure_reason = NULL,
                originator_conversation_id = NULL, conversation_id = NULL
         WHERE id = %s AND status IN ('FAILED','NEEDS_REVIEW')
     """, (payout_id,))
+    changed = cursor.rowcount == 1
     mysql.connection.commit()
     cursor.close()
+    if not changed:
+        return err('This payout just changed. Refresh and try again.', 409, 'CONFLICT')
+    log_transaction_action(row['transaction_id'], action='PAYOUT_RETRIED',
+                           performed_by=f"ADMIN:{get_jwt_identity()}", old_value=row['status'],
+                           new_value='PENDING', details=f"{row['payout_type']} Ksh {int(row['amount']):,}")
     return jsonify({'message': 'Payout re-queued.', 'payout_id': payout_id}), 200
 
 
@@ -898,24 +794,19 @@ def mark_payout_paid(payout_id):
     Manually mark a failed or stuck payout as COMPLETED when paid outside the automated B2C queue.
     """
     data = request.get_json(silent=True) or {}
-    ref = (data.get('reference') or '').strip() or f"MANUAL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    ref = str(data.get('reference') or '').strip()[:50] or f"MANUAL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT id, status FROM payouts WHERE id = %s", (payout_id,))
+    cursor.execute("SELECT * FROM payouts WHERE id = %s", (payout_id,))
     row = cursor.fetchone()
+    cursor.close()
     if not row:
-        cursor.close()
         return err('Payout not found', 404, 'NOT_FOUND')
     if row['status'] == 'COMPLETED':
-        cursor.close()
         return err('Payout is already completed.', 400, 'BAD_STATE')
-    now = datetime.now()
-    cursor.execute("""
-        UPDATE payouts
-        SET status = 'COMPLETED', mpesa_reference = %s, completed_at = %s, failure_reason = NULL
-        WHERE id = %s
-    """, (ref, now, payout_id))
-    mysql.connection.commit()
-    cursor.close()
+    # PROCESSING means it is being sent right now, so paying by hand would pay twice
+    if not complete_payout(row, ref, f"ADMIN:{get_jwt_identity()}",
+                           statuses=('PENDING', 'FAILED', 'NEEDS_REVIEW')):
+        return err('This payout is being sent right now. Wait for its result first.', 409, 'BAD_STATE')
     return jsonify({'message': 'Payout marked as paid.', 'payout_id': payout_id, 'reference': ref}), 200
 
 
@@ -1040,10 +931,15 @@ def set_seller_listing(user_id):
     if not isinstance(listed, bool):
         return jsonify({'error': "'listed' must be true or false"}), 400
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT id FROM users WHERE id = %s AND role = 'seller'", (user_id,))
-    if not cursor.fetchone():
+    cursor.execute("SELECT id, verification_status FROM users WHERE id = %s AND role = 'seller'", (user_id,))
+    seller = cursor.fetchone()
+    if not seller:
         cursor.close()
-        return jsonify({'error': 'Seller not found'}), 404
+        return err('Seller not found', 404, 'NOT_FOUND')
+    if listed and seller['verification_status'] != 'VERIFIED':
+        cursor.close()
+        return err('Approve this seller under Identity checks first. Showing them would give them '
+                   'the verified badge without anyone checking their ID.', 400, 'NOT_VERIFIED')
     cursor.execute("UPDATE users SET is_verified = %s WHERE id = %s", (listed, user_id))
     mysql.connection.commit()
     cursor.close()

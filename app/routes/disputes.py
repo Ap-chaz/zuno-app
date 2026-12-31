@@ -260,10 +260,12 @@ def _evidence_allowed(dispute):
     return None
 
 
-def _is_our_upload_url(url):
-    """Only accept files that WE uploaded to OUR Cloudinary account."""
+def _is_our_upload_url(url, dispute_id):
+    """Only accept files that WE uploaded to OUR Cloudinary account, for THIS dispute."""
     cloud = os.getenv('CLOUDINARY_CLOUD_NAME', '')
-    return bool(cloud) and str(url).startswith(f"https://res.cloudinary.com/{cloud}/")
+    url = str(url)
+    return bool(cloud) and len(url) <= 500 and url.startswith(f"https://res.cloudinary.com/{cloud}/") \
+        and f"/zuno/disputes/dispute_{dispute_id}/" in url
 
 
 def _save_evidence(dispute_id, user, role, evidence_type, file_url, description):
@@ -306,7 +308,7 @@ def submit_evidence(dispute_id):
     if data['evidence_type'] not in ('photo', 'screenshot', 'document', 'tracking'):
         return err('evidence_type must be: photo, screenshot, document, or tracking',
                    400, 'VALIDATION_ERROR')
-    if not _is_our_upload_url(data['file_url']):
+    if not _is_our_upload_url(data['file_url'], dispute_id):
         return err('Evidence files must be uploaded through Zuno '
                    '(POST /api/disputes/<id>/evidence/upload).', 400, 'INVALID_FILE_URL')
 
@@ -350,7 +352,8 @@ def upload_evidence(dispute_id):
     upload = request.files.get('file')
     if not upload:
         return err('Attach a file in the "file" field.', 400, 'VALIDATION_ERROR')
-    if upload.mimetype not in ALLOWED_EVIDENCE_MIME:
+    from app.services.upload import file_type, upload_dispute_evidence
+    if file_type(upload) not in ALLOWED_EVIDENCE_MIME:
         return err('Only JPG, PNG, WEBP or PDF files are accepted.', 400, 'INVALID_FILE_TYPE')
 
     evidence_type = request.form.get('evidence_type', 'photo')
@@ -358,7 +361,6 @@ def upload_evidence(dispute_id):
         return err('evidence_type must be: photo, screenshot, document, or tracking',
                    400, 'VALIDATION_ERROR')
 
-    from app.services.upload import upload_dispute_evidence
     result = upload_dispute_evidence(upload, dispute_id, user['id'])
     if not result['success']:
         return err('Upload failed. Please try again.', 502, 'UPLOAD_FAILED')

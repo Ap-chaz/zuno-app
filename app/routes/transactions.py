@@ -32,8 +32,10 @@ from app import mysql
 from app.utils.helpers import (
     generate_transaction_id,
     calculate_fees,
+    platform_fee_percent,
     log_transaction_action,
-    log_security_event
+    log_security_event,
+    SUPPORT_EMAIL
 )
 from app.utils.security import (
     build_payment_link,
@@ -41,10 +43,12 @@ from app.utils.security import (
     check_rate_limit
 )
 from app.utils.validators import validate_required_fields, validate_amount
-from app.utils.auth import current_user, party_role
+from app.utils.auth import current_user, is_same_person, party_role
 from app.utils.errors import err
 from app.services.escrow import settle_transaction, RELEASE
+from app.services.funding import check_gateway
 from app.services.notify import notify_phone
+from app.services.trust_score import update_reputation_metrics
 from app.services.sms import (
     send_sms,
     send_deal_funded_notification,
@@ -53,6 +57,8 @@ from app.services.sms import (
 )
 from datetime import datetime, timedelta
 import os
+
+from MySQLdb import IntegrityError
 
 transactions_bp = Blueprint('transactions', __name__)
 
@@ -98,7 +104,7 @@ def create_transaction():
     }
     """
     user_id = get_jwt_identity()
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     valid, error = validate_required_fields(data, ['contract_id'])
     if not valid:
@@ -147,6 +153,11 @@ def create_transaction():
                 return jsonify({'error': 'The buyer’s identity verification is currently under review. Please wait for their account to be approved.'}), 403
             return jsonify({'error': 'The buyer must complete identity verification (KYC) before this transaction can be created.'}), 403
 
+        # The two accounts may have been checked after the request was sent
+        if is_same_person({'id': int(user_id)}, {'id': contract['buyer_user_id']}):
+            cursor.close()
+            return err('The buyer and the seller are the same person.', 400, 'SELF_DEAL')
+
     # ── Check no transaction already exists for this contract ─
     cursor.execute(
         "SELECT id FROM transactions WHERE contract_id = %s",
@@ -157,6 +168,12 @@ def create_transaction():
         return jsonify({
             'error': 'A transaction already exists for this contract.'
         }), 409
+
+    # ── Contracts agreed before the minimum was raised ────────
+    valid, error = validate_amount(contract['agreed_amount'])
+    if not valid:
+        cursor.close()
+        return jsonify({'error': f"{error}. Ask the buyer to send a new request."}), 400
 
     # ── Calculate the full fee breakdown ──────────────────────
     fees = calculate_fees(contract['agreed_amount'])
@@ -172,34 +189,40 @@ def create_transaction():
         txn_id = generate_transaction_id()
 
     # ── Save transaction ──────────────────────────────────────
-    cursor.execute("""
-        INSERT INTO transactions (
-            id, contract_id, seller_id, buyer_user_id, buyer_phone, buyer_name,
-            item_name, item_description,
-            amount, platform_fee, buyer_fee_share,
-            seller_fee_share, buyer_pays, seller_receives,
-            delivery_method, status
-        ) VALUES (
-            %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PENDING'
-        )
-    """, (
-        txn_id,
-        contract['id'],
-        user_id,
-        contract.get('buyer_user_id'),
-        contract['buyer_phone'],
-        contract['buyer_name'],
-        contract['item_name'],
-        contract['item_description'],
-        fees['amount'],
-        fees['total_fee'],
-        fees['buyer_fee_share'],
-        fees['seller_fee_share'],
-        fees['buyer_pays'],
-        fees['seller_receives'],
-        contract['delivery_method']
-    ))
-    mysql.connection.commit()
+    try:
+        cursor.execute("""
+            INSERT INTO transactions (
+                id, contract_id, seller_id, buyer_user_id, buyer_phone, buyer_name,
+                item_name, item_description,
+                amount, platform_fee, buyer_fee_share,
+                seller_fee_share, buyer_pays, seller_receives,
+                delivery_method, status
+            ) VALUES (
+                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'PENDING'
+            )
+        """, (
+            txn_id,
+            contract['id'],
+            user_id,
+            contract.get('buyer_user_id'),
+            contract['buyer_phone'],
+            contract['buyer_name'],
+            contract['item_name'],
+            contract['item_description'],
+            fees['amount'],
+            fees['total_fee'],
+            fees['buyer_fee_share'],
+            fees['seller_fee_share'],
+            fees['buyer_pays'],
+            fees['seller_receives'],
+            contract['delivery_method']
+        ))
+        mysql.connection.commit()
+    except IntegrityError:
+        # UNIQUE(contract_id): a second tap got here first
+        mysql.connection.rollback()
+        cursor.close()
+        return jsonify({'error': 'A transaction already exists for this contract.'}), 409
 
     # ── Log the creation ──────────────────────────────────────
     log_transaction_action(
@@ -235,7 +258,7 @@ def create_transaction():
             'buyer_pays': fees['buyer_pays'],
             'seller_receives': fees['seller_receives'],
             'fee_note': (
-                f"The {os.getenv('PLATFORM_FEE_PERCENT', 2.5)}% "
+                f"The Ksh {fees['total_fee']:,} "
                 f"platform fee is shared equally between "
                 f"buyer and seller."
             )
@@ -263,7 +286,7 @@ def fee_quote():
         'item_price': fees['amount'], 'platform_fee': fees['total_fee'],
         'buyer_fee_share': fees['buyer_fee_share'], 'seller_fee_share': fees['seller_fee_share'],
         'buyer_pays': fees['buyer_pays'], 'seller_receives': fees['seller_receives'],
-        'fee_percent': float(os.getenv('PLATFORM_FEE_PERCENT', 2.5)),
+        'fee_percent': platform_fee_percent(),
     }), 200
 
 
@@ -374,7 +397,7 @@ def verify_payment_link(transaction_id):
             'valid': False,
             'warning': '⚠️ This link is invalid. '
                        'Do NOT make any payment. '
-                       'Report to support@zuno.co.ke'
+                       f'Report to {SUPPORT_EMAIL}'
         }), 404
 
     # Verify the cryptographic signature
@@ -396,7 +419,7 @@ def verify_payment_link(transaction_id):
             'valid': False,
             'warning': '⚠️ WARNING: This payment link failed our '
                        'security check. Do NOT make any payment. '
-                       'Report this to support@zuno.co.ke'
+                       f'Report this to {SUPPORT_EMAIL}'
         }), 403
 
     return jsonify({
@@ -466,12 +489,12 @@ def mark_shipped(transaction_id):
 
     receipt_url = None
     if receipt:
-        if receipt.mimetype not in RECEIPT_MIME:
+        from app.services.upload import file_type, upload_shipping_receipt
+        if file_type(receipt) not in RECEIPT_MIME:
             cursor.close()
             return err('The receipt must be a JPG, PNG or WEBP photo.', 400, 'INVALID_FILE_TYPE')
         # Release the read before a slow upload
         mysql.connection.commit()
-        from app.services.upload import upload_shipping_receipt
         result = upload_shipping_receipt(receipt, transaction_id)
         if not result['success']:
             cursor.close()
@@ -641,6 +664,7 @@ def approve_transaction(transaction_id):
                       score, str(data.get('comment', ''))[:1000]))
                 mysql.connection.commit()
                 cursor.close()
+                update_reputation_metrics(txn['seller_id'])
         except (ValueError, TypeError):
             pass
 
@@ -688,6 +712,10 @@ def cancel_transaction(transaction_id):
     if not txn or role_on_deal not in ('seller', 'buyer', 'admin'):
         cursor.close()
         return err('Transaction not found', 404, 'NOT_FOUND')
+
+    if txn['status'] == 'PENDING':
+        # The buyer may have paid a moment ago, before we were told. Never cancel a paid deal.
+        txn = check_gateway(txn, force=True)
 
     cursor.execute("SELECT phone_number FROM users WHERE id = %s", (txn['seller_id'],))
     seller_row = cursor.fetchone()

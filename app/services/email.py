@@ -21,14 +21,16 @@
 from flask import current_app
 from flask_mail import Message
 from app import mail, mysql
+from app.utils.helpers import SUPPORT_EMAIL, mask_contact, mask_codes
 import secrets
 import os
+from html import escape
 import threading
 import requests
 from datetime import datetime, timedelta
 
 
-def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None):
+def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None, reply_to=None):
     """Sends a transactional email using Brevo's HTTP API (v3/smtp/email)."""
     api_key = os.getenv('BREVO_API_KEY')
     if not api_key:
@@ -43,6 +45,8 @@ def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None)
     }
     if text_content:
         payload["textContent"] = text_content
+    if reply_to:
+        payload["replyTo"] = {"email": reply_to}
 
     def _post():
         try:
@@ -57,11 +61,11 @@ def _send_via_brevo(to_email, to_name, subject, html_content, text_content=None)
                 timeout=10,
             )
             if resp.status_code in (200, 201, 202):
-                print(f"[BREVO EMAIL] Sent '{subject}' to {to_email}")
+                print(f"[BREVO EMAIL] Sent '{mask_codes(subject)}' to {mask_contact(to_email)}")
             else:
-                print(f"[BREVO EMAIL ERROR] ({resp.status_code}) to {to_email}: {resp.text}")
+                print(f"[BREVO EMAIL ERROR] ({resp.status_code}) to {mask_contact(to_email)}: {resp.text[:300]}")
         except Exception as exc:
-            print(f"[BREVO EMAIL ERROR] Failed to send to {to_email}: {exc}")
+            print(f"[BREVO EMAIL ERROR] Failed to send to {mask_contact(to_email)}: {exc}")
 
     threading.Thread(target=_post, daemon=True).start()
     return True
@@ -87,7 +91,7 @@ def send_otp_email(email, full_name, otp_code):
         <p style="color: #a0a0b0; margin: 5px 0;">Secure Escrow Platform</p>
     </div>
     <div style="padding: 30px 0; text-align: center;">
-        <h2 style="color: #1a1a2e;">Hello {full_name or 'there'},</h2>
+        <h2 style="color: #1a1a2e;">Hello {escape(full_name or 'there')},</h2>
         <p style="color: #444; font-size: 16px; line-height: 1.6;">
             Use the 6-digit verification code below to verify your Zuno account:
         </p>
@@ -104,7 +108,7 @@ def send_otp_email(email, full_name, otp_code):
     if os.getenv('BREVO_API_KEY'):
         return _send_via_brevo(email, full_name, subject, html_body, text_body)
     if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(f"[OTP EMAIL DEV - not sent] To {email}: code is {otp_code}")
+        print(mask_codes(f"[OTP EMAIL DEV - not sent] To {mask_contact(email)}: code is {otp_code}"))
         return True
     try:
         msg = Message(subject=subject, recipients=[email], body=text_body, html=html_body)
@@ -114,11 +118,11 @@ def send_otp_email(email, full_name, otp_code):
                 try:
                     mail.send(message)
                 except Exception as exc:
-                    print(f"[EMAIL ERROR] OTP email failed for {email}: {exc}")
+                    print(f"[EMAIL ERROR] OTP email failed for {mask_contact(email)}: {exc}")
         threading.Thread(target=_send_async, args=(app, msg), daemon=True).start()
         return True
     except Exception as e:
-        print(f"[EMAIL ERROR] OTP email failed for {email}: {e}")
+        print(f"[EMAIL ERROR] OTP email failed for {mask_contact(email)}: {e}")
         return False
 
 
@@ -201,7 +205,7 @@ This link expires in 24 hours.
 If you did not create a Zuno account, please ignore this email.
 
 The Zuno Team
-support@zuno.co.ke
+{SUPPORT_EMAIL}
     """
     html_body = f"""
 <!DOCTYPE html>
@@ -214,7 +218,7 @@ support@zuno.co.ke
     </div>
     
     <div style="padding: 30px 0;">
-        <h2 style="color: #1a1a2e;">Hello {full_name},</h2>
+        <h2 style="color: #1a1a2e;">Hello {escape(full_name or 'there')},</h2>
         
         <p style="color: #444; font-size: 16px; line-height: 1.6;">
             Welcome to Zuno! We need to verify your email address 
@@ -246,7 +250,7 @@ support@zuno.co.ke
         <p style="color: #999; font-size: 13px;">
             ⏰ This link expires in <strong>24 hours</strong>.<br>
             🔒 If you did not create a Zuno account, ignore this email.<br>
-            ❓ Need help? Contact us at support@zuno.co.ke
+            ❓ Need help? Contact us at {SUPPORT_EMAIL}
         </p>
     </div>
     
@@ -264,7 +268,7 @@ support@zuno.co.ke
         return _send_via_brevo(email, full_name, subject, html_body, text_body)
 
     if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(f"[EMAIL DEV - not sent] Verification link for {email}: {verification_link}")
+        print(f"[EMAIL DEV - not sent] Verification link for {mask_contact(email)}")
         return True
 
     try:
@@ -280,14 +284,14 @@ support@zuno.co.ke
             with app_obj.app_context():
                 try:
                     mail.send(message)
-                    print(f"[EMAIL] Verification email sent to {email}")
+                    print(f"[EMAIL] Verification email sent to {mask_contact(email)}")
                 except Exception as exc:
-                    print(f"[EMAIL ERROR] Failed to send to {email}: {str(exc)}")
+                    print(f"[EMAIL ERROR] Failed to send to {mask_contact(email)}: {str(exc)}")
         threading.Thread(target=_send_async, args=(app, msg), daemon=True).start()
         return True
         
     except Exception as e:
-        print(f"[EMAIL ERROR] Failed to send to {email}: {str(e)}")
+        print(f"[EMAIL ERROR] Failed to send to {mask_contact(email)}: {str(e)}")
         return False
 
 
@@ -296,8 +300,15 @@ def send_welcome_email(email, full_name):
     Sends a welcome email after successful email verification.
     Simple confirmation that their account is fully set up.
     """
+    if os.getenv('BREVO_API_KEY'):
+        site = os.getenv('FRONTEND_URL', 'http://localhost:3000')
+        text = (f"Hello {full_name or 'there'},\n\nYour email has been verified and your Zuno account is "
+                f"active.\n\nLog in at: {site}/auth/login\n\nThe Zuno Team\n{SUPPORT_EMAIL}")
+        html = '<br>'.join(escape(text).split('\n'))
+        return _send_via_brevo(email, full_name, "Welcome to Zuno — Your account is ready!",
+                               f"<html><body style=\"font-family: Arial, sans-serif\">{html}</body></html>", text)
     if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
-        print(f"[EMAIL DEV - not sent] Welcome email for {email}")
+        print(f"[EMAIL DEV - not sent] Welcome email for {mask_contact(email)}")
         return True
     try:
         msg = Message(
@@ -333,12 +344,12 @@ The Zuno Team
     
     <div style="padding: 30px 0; text-align: center;">
         <div style="font-size: 60px;">🎉</div>
-        <h2 style="color: #1a1a2e;">You are all set, {full_name}!</h2>
+        <h2 style="color: #1a1a2e;">You are all set, {escape(full_name or 'there')}!</h2>
         <p style="color: #444; font-size: 16px;">
             Your Zuno account is fully verified and ready to use.
         </p>
         
-        <a href="{os.getenv('FRONTEND_URL', 'http://localhost:3000')}/login"
+        <a href="{os.getenv('FRONTEND_URL', 'http://localhost:3000')}/auth/login"
            style="background-color: #4f46e5; color: white;
                   padding: 14px 32px; text-decoration: none;
                   border-radius: 6px; font-size: 16px; font-weight: bold;">
@@ -356,10 +367,43 @@ The Zuno Team
                 try:
                     mail.send(message)
                 except Exception as exc:
-                    print(f"[EMAIL ERROR] Welcome email failed for {email}: {str(exc)}")
+                    print(f"[EMAIL ERROR] Welcome email failed for {mask_contact(email)}: {str(exc)}")
         threading.Thread(target=_send_welcome_async, args=(app, msg), daemon=True).start()
         return True
         
     except Exception as e:
-        print(f"[EMAIL ERROR] Welcome email failed for {email}: {str(e)}")
+        print(f"[EMAIL ERROR] Welcome email failed for {mask_contact(email)}: {str(e)}")
+        return False
+
+
+def send_support_email(ticket_id, name, email, subject, message):
+    """
+    Every support message goes to SUPPORT_EMAIL. Replying to it writes back to the person.
+    Never raises: the message is already saved for the admin panel.
+    """
+    title = ' '.join(f"[Support #{ticket_id}] {subject}".split())[:200]     # one line, no headers
+    text = f"From: {name} <{email}>\nMessage #{ticket_id}\n\n{message}"
+    html = (f"<html><body style=\"font-family: Arial, sans-serif\">"
+            f"<p><strong>{escape(name)}</strong> ({escape(email)})</p>"
+            f"<p><strong>{escape(subject)}</strong></p>"
+            f"<p style=\"white-space: pre-wrap\">{escape(message)}</p></body></html>")
+    if os.getenv('BREVO_API_KEY'):
+        return _send_via_brevo(SUPPORT_EMAIL, 'ZUNO Support', title, html, text, reply_to=email)
+    if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
+        print(f"[EMAIL DEV - not sent] Support message #{ticket_id} for {SUPPORT_EMAIL}")
+        return True
+    try:
+        msg = Message(subject=title, recipients=[SUPPORT_EMAIL], body=text, html=html, reply_to=email)
+        app = current_app._get_current_object()
+
+        def _send_async():
+            with app.app_context():
+                try:
+                    mail.send(msg)
+                except Exception as exc:
+                    print(f"[EMAIL ERROR] Support message #{ticket_id}: {exc}")
+        threading.Thread(target=_send_async, daemon=True).start()
+        return True
+    except Exception as e:
+        print(f"[EMAIL ERROR] Support message #{ticket_id}: {e}")
         return False

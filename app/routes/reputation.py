@@ -29,7 +29,7 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import mysql
-from app.utils.validators import validate_required_fields
+from app.utils.validators import bounded_int, validate_required_fields
 from app.services.trust_score import update_reputation_metrics
 from datetime import datetime
 
@@ -196,8 +196,8 @@ def get_seller_ratings(seller_id):
     No login required — public information.
     """
     # Optional pagination
-    page = int(request.args.get('page', 1))
-    per_page = int(request.args.get('per_page', 10))
+    page = bounded_int(request.args.get('page'), 1, 1, 10000)
+    per_page = bounded_int(request.args.get('per_page'), 10, 1, 50)
     offset = (page - 1) * per_page
 
     cursor = mysql.connection.cursor()
@@ -342,12 +342,6 @@ def rate_transaction():
         cursor.close()
         return err('You have already rated this transaction.', 409, 'CONFLICT')
 
-    cursor.execute("SELECT COUNT(*) AS total, AVG(score) AS average FROM ratings "
-                   "WHERE seller_id = %s", (txn['seller_id'],))
-    stats = cursor.fetchone()
-    cursor.execute("UPDATE seller_reputation SET total_ratings = %s, average_rating = %s "
-                   "WHERE seller_id = %s",
-                   (stats['total'], round(float(stats['average']), 2), txn['seller_id']))
     mysql.connection.commit()
     cursor.close()
 
@@ -379,8 +373,7 @@ def get_leaderboard():
     Like Airbnb's Superhost section — showcases the most
     trusted sellers and encourages others to build reputation.
     """
-    limit = int(request.args.get('limit', 10))
-    limit = min(limit, 50)  # cap at 50 to prevent abuse
+    limit = bounded_int(request.args.get('limit'), 10, 1, 50)
 
     cursor = mysql.connection.cursor()
 

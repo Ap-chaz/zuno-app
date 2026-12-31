@@ -31,6 +31,7 @@ from app.services.notify import notify_phone
 from app.services.sms import send_sms
 from app.utils.auth import current_user
 from app.utils.errors import err
+from app.utils.helpers import MIN_PAYOUT_KES
 from app.utils.security import check_rate_limit
 from app.utils.validators import validate_required_fields
 
@@ -51,7 +52,23 @@ def _notify_other_party(dispute, txn, role, text):
 
 
 def _offer_bounds(txn):
-    return 1, int(txn['seller_receives'])
+    """The buyer gets between Ksh 10 and everything the seller would have received."""
+    return MIN_PAYOUT_KES, int(txn['seller_receives'])
+
+
+def _offer_amount(value, txn):
+    """Whole shillings M-Pesa can really send to both sides, or ValueError."""
+    lo, hi = _offer_bounds(txn)
+    amount = float(value)
+    if not (lo <= amount <= hi) or amount != int(amount) or 0 < hi - amount < MIN_PAYOUT_KES:
+        raise ValueError
+    return int(amount)
+
+
+def _offer_problem(txn, name):
+    lo, hi = _offer_bounds(txn)
+    return (f"{name} must be a whole number from Ksh {lo:,} to Ksh {hi - MIN_PAYOUT_KES:,}, "
+            f"or exactly Ksh {hi:,} to give the buyer everything.")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -183,15 +200,10 @@ def make_offer(dispute_id):
     if not valid:
         return err(error, 400, 'VALIDATION_ERROR')
 
-    lo, hi = _offer_bounds(txn)
     try:
-        amount = float(data['offer_amount'])
-        if amount != int(amount) or not (lo <= amount <= hi):
-            raise ValueError
-        amount = int(amount)
+        amount = _offer_amount(data['offer_amount'], txn)
     except (TypeError, ValueError):
-        return err(f"Offer must be a whole number between Ksh {lo:,} and Ksh {hi:,}.",
-                   400, 'VALIDATION_ERROR')
+        return err(_offer_problem(txn, 'The offer'), 400, 'VALIDATION_ERROR')
 
     cursor = mysql.connection.cursor()
     # A new offer supersedes this party's earlier pending offers
@@ -290,20 +302,15 @@ def respond_to_offer(dispute_id, offer_id):
 
     # ── COUNTERED ─────────────────────────────────────────────
     if response == 'COUNTERED':
-        lo, hi = _offer_bounds(txn)
         try:
-            counter = float(data.get('counter_amount'))
-            if counter != int(counter) or not (lo <= counter <= hi):
-                raise ValueError
-            counter = int(counter)
+            counter = _offer_amount(data.get('counter_amount'), txn)
         except (TypeError, ValueError):
             # put the original offer back: the counter was invalid
             cursor.execute("UPDATE negotiation_messages SET offer_status = 'PENDING' WHERE id = %s",
                            (offer_id,))
             mysql.connection.commit()
             cursor.close()
-            return err(f"counter_amount must be a whole number between Ksh {lo:,} and Ksh {hi:,}.",
-                       400, 'VALIDATION_ERROR')
+            return err(_offer_problem(txn, 'The counter offer'), 400, 'VALIDATION_ERROR')
         new_id = _insert_offer(cursor, dispute_id, user, role, counter,
                                f"Counter offer: buyer gets Ksh {counter:,} back")
         mysql.connection.commit()

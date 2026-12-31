@@ -10,7 +10,11 @@ from flask_jwt_extended import jwt_required
 
 from app import mysql
 from app.routes.admin import require_admin
+from app.services.email import send_support_email
+from app.services.notify import notify_admins
 from app.utils.errors import err
+from app.utils.security import check_rate_limit
+from app.utils.validators import valid_email
 
 support_bp = Blueprint('support', __name__)
 
@@ -40,13 +44,18 @@ def list_tickets():
 
 @support_bp.route('/tickets', methods=['POST'])
 def create_ticket():
+    rate_limit_error = check_rate_limit(5, 10, scope='support_ticket')
+    if rate_limit_error:
+        return rate_limit_error
     data = request.get_json(silent=True) or {}
     name = str(data.get('name') or '').strip()[:150]
-    email = str(data.get('email') or '').strip()[:190]
+    email = str(data.get('email') or '').strip()
     subject = str(data.get('subject') or '').strip()[:255]
-    message = str(data.get('message') or '').strip()
+    message = str(data.get('message') or '').strip()[:5000]
     if not name or not email or not subject or not message:
         return err('Name, email, subject, and message are required.', 400, 'VALIDATION_ERROR')
+    if not valid_email(email):
+        return err('Enter a valid email address so we can reply.', 400, 'VALIDATION_ERROR')
     cursor = mysql.connection.cursor()
     cursor.execute("""
         INSERT INTO support_tickets (name, email, subject, message)
@@ -57,6 +66,9 @@ def create_ticket():
     cursor.execute("SELECT * FROM support_tickets WHERE id = %s", (ticket_id,))
     row = cursor.fetchone()
     cursor.close()
+    # The message is saved either way; the email is how the team hears about it
+    send_support_email(ticket_id, name, email, subject, message)
+    notify_admins('New support message', f"{name}: {subject}")
     return jsonify(_shape(row)), 201
 
 

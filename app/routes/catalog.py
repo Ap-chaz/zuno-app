@@ -22,9 +22,54 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from app import mysql
-from app.utils.validators import validate_required_fields, validate_amount
+from app.utils.security import check_rate_limit
+from app.utils.validators import bounded_int, validate_required_fields, validate_amount
 
 catalog_bp = Blueprint('catalog', __name__)
+
+
+def _web_link(value):
+    """
+    Only plain https links. "javascript:..." would run code in the browser of whoever clicks it.
+    Returns the cleaned link, None for empty, or raises ValueError.
+    """
+    link = str(value or '').strip()
+    if not link:
+        return None
+    if not link.lower().startswith('https://') or len(link) > 500 \
+            or any(c.isspace() or c in '<>"\'\\`' for c in link):
+        raise ValueError('Links must start with https://')
+    return link
+
+
+def _clean_product(data):
+    """Checks whichever product fields were sent. Used when adding and when updating."""
+    out = {}
+    if 'name' in data:
+        out['name'] = str(data['name'] or '').strip()[:255]
+        if not out['name']:
+            raise ValueError('Name is required')
+    if 'description' in data:
+        out['description'] = str(data['description'] or '').strip()[:5000]
+    if 'category' in data:
+        out['category'] = str(data['category'] or '').strip()[:60] or 'General'
+    if 'price' in data:
+        valid, error = validate_amount(data['price'])
+        if not valid:
+            raise ValueError(error)
+        out['price'] = int(float(data['price']))
+    if 'is_available' in data:
+        if not isinstance(data['is_available'], bool):
+            raise ValueError('is_available must be true or false')
+        out['is_available'] = data['is_available']
+    if 'external_link' in data:
+        out['external_link'] = _web_link(data['external_link'])
+    if isinstance(data.get('photos'), list):
+        photos = [p for p in (_web_link(x) for x in data['photos'][:5]) if p]
+        if any(',' in p for p in photos):       # they are stored separated by commas
+            raise ValueError('Photo links cannot contain commas')
+        out['photos'] = ','.join(photos) or None
+    return out
 
 
 # ══════════════════════════════════════════════════════════════
@@ -51,7 +96,7 @@ def add_product():
     }
     """
     user_id = get_jwt_identity()
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     valid, error = validate_required_fields(
         data, ['name', 'price']
@@ -59,9 +104,10 @@ def add_product():
     if not valid:
         return jsonify({'error': error}), 400
 
-    valid, error = validate_amount(data['price'])
-    if not valid:
-        return jsonify({'error': error}), 400
+    try:
+        product = _clean_product(data)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
 
     cursor = mysql.connection.cursor()
 
@@ -88,19 +134,6 @@ def add_product():
             'next_step': 'POST /api/auth/apply-verification'
         }), 403
 
-    # Handle external link
-    # Only verified sellers can add links
-    # and links must not be promotional spam
-    external_link = None
-    if data.get('external_link'):
-        external_link = data['external_link'].strip()
-
-    # Handle photos array
-    # Store as comma-separated string in database
-    photos = None
-    if data.get('photos') and isinstance(data['photos'], list):
-        photos = ','.join(data['photos'][:5])  # max 5 photos
-
     cursor.execute("""
         INSERT INTO product_catalog (
             seller_id, name, description,
@@ -108,12 +141,12 @@ def add_product():
         ) VALUES (%s,%s,%s,%s,%s,%s,%s)
     """, (
         user_id,
-        data['name'].strip(),
-        data.get('description', '').strip(),
-        float(data['price']),
-        data.get('category', 'General').strip(),
-        photos,
-        external_link
+        product['name'],
+        product.get('description', ''),
+        product['price'],
+        product.get('category', 'General'),
+        product.get('photos'),
+        product.get('external_link')
     ))
 
     product_id = cursor.lastrowid
@@ -217,11 +250,14 @@ def search_products():
         max      → maximum price
         page     → page number (default 1)
     """
-    query = request.args.get('q', '').strip()
-    category = request.args.get('category', '').strip()
-    min_price = request.args.get('min', 0)
-    max_price = request.args.get('max', 10000000)
-    page = int(request.args.get('page', 1))
+    rate_limit_error = check_rate_limit(60, 1, scope='catalog_search')
+    if rate_limit_error:
+        return rate_limit_error
+    query = request.args.get('q', '').strip()[:60]
+    category = request.args.get('category', '').strip()[:60]
+    min_price = bounded_int(request.args.get('min'), 0, 0, 10_000_000)
+    max_price = bounded_int(request.args.get('max'), 10_000_000, 0, 10_000_000)
+    page = bounded_int(request.args.get('page'), 1, 1, 10_000)
     per_page = 20
     offset = (page - 1) * per_page
 
@@ -253,7 +289,7 @@ def search_products():
         AND p.price BETWEEN %s AND %s
     """
 
-    params = [float(min_price), float(max_price)]
+    params = [min_price, max_price]
 
     # Add search term filter
     if query:
@@ -316,7 +352,7 @@ def update_product(product_id):
     Can only update their own products.
     """
     user_id = get_jwt_identity()
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     if not data:
         return jsonify({'error': 'No data provided'}), 400
@@ -335,18 +371,11 @@ def update_product(product_id):
             'error': 'Product not found'
         }), 404
 
-    # Build update dynamically
-    allowed = ['name', 'description', 'price',
-               'category', 'is_available']
-    updates = {}
-
-    for field in allowed:
-        if field in data:
-            updates[field] = data[field]
-
-    # Handle photos separately
-    if 'photos' in data and isinstance(data['photos'], list):
-        updates['photos'] = ','.join(data['photos'][:5])
+    try:
+        updates = _clean_product(data)
+    except ValueError as e:
+        cursor.close()
+        return jsonify({'error': str(e)}), 400
 
     if not updates:
         cursor.close()
@@ -444,6 +473,7 @@ def get_product(product_id):
         LEFT JOIN seller_reputation r ON r.seller_id = u.id
         WHERE p.id = %s
         AND p.is_available = TRUE
+        AND u.is_active = TRUE
     """, (product_id,))
 
     product = cursor.fetchone()

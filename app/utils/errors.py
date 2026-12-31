@@ -7,6 +7,8 @@
 
 from flask import jsonify
 
+from app.utils.helpers import SUPPORT_EMAIL
+
 
 def err(message, status=400, code=None):
     """
@@ -157,6 +159,6 @@ def register_error_handlers(app):
         return jsonify({
             'error': 'Internal server error',
             'message': 'Something went wrong on our end. '
-                       'Please try again or contact support.',
+                       f'Please try again or email {SUPPORT_EMAIL}.',
             'status': 500
         }), 500

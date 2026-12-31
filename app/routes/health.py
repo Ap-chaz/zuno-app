@@ -47,7 +47,9 @@ def health_check():
         health_status['checks']['database'] = 'connected'
     except Exception as e:
         health_status['status'] = 'unhealthy'
-        health_status['checks']['database'] = f'error: {str(e)}'
+        # The details can name the server and its user, so they go to the log, not the public
+        print(f"[HEALTH] database error: {e}")
+        health_status['checks']['database'] = 'error'
 
     status_code = (
         200 if health_status['status'] == 'healthy' else 503

@@ -8,8 +8,12 @@ def test_register_cannot_be_admin(client):
     assert reg(client, role='admin').status_code == 400
 
 
-def test_phone_normalised_and_duplicates_blocked(client):
+def test_phone_normalised_and_duplicates_blocked(client, H):
     assert reg(client).status_code == 201
+    # not verified yet: signing up again is allowed, in case the first code never arrived
+    assert reg(client, phone_number='+254712345678').status_code == 201
+    code = H.last_otp('+254712345678')
+    assert client.post('/api/auth/verify-otp', json={'phone_number': '0712345678', 'otp_code': code}).status_code == 200
     assert reg(client, phone_number='+254712345678').status_code == 409
     assert reg(client, phone_number='254712345678').status_code == 409
 

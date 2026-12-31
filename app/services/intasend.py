@@ -82,7 +82,8 @@ def initiate_stk_push(phone_number, amount_kes, transaction_id):
         )
         return {"success": False, "error": str(err_msg)}
     except Exception as e:
-        return {"success": False, "error": f"Connection to IntaSend failed: {str(e)}"}
+        print(f"[INTASEND STK] {e}")
+        return {"success": False, "error": "We could not reach M-Pesa. Please try again in a moment."}
 
 
 def verify_payment(invoice_id):
@@ -124,6 +125,15 @@ def verify_webhook_challenge(payload):
         return True, False
     provided = str((payload or {}).get("challenge") or "")
     return hmac.compare_digest(expected, provided), True
+
+
+def _never_connected(exc):
+    """True only when the request cannot have reached IntaSend."""
+    from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return True
+    reason = getattr(exc.args[0], 'reason', None) if exc.args else None
+    return isinstance(reason, (NewConnectionError, ConnectTimeoutError))
 
 
 def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idempotency_key=None, recipient_name="Zuno Seller"):
@@ -175,7 +185,26 @@ def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idemp
             headers=headers,
             timeout=25,
         )
-        data = resp.json() if resp.content else {}
+    except requests.exceptions.RequestException as e:
+        # Only "we never reached IntaSend" is safe to send again. If the line dropped after the
+        # request left, the money may already be on its way: a person has to check.
+        if _never_connected(e):
+            return {"success": False, "message": "Could not reach IntaSend.", "retryable": True}
+        return {
+            "success": False,
+            "message": "IntaSend did not answer, so this payout may or may not have been sent. "
+                       "Check IntaSend before retrying.",
+            "retryable": False,
+            "uncertain": True,
+        }
+
+    try:
+        try:
+            data = resp.json() if resp.content else {}
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
         tracking_id = data.get("tracking_id") or data.get("file_id")
         if resp.ok and tracking_id:
             return {
@@ -191,23 +220,22 @@ def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idemp
             or (data.get("errors")[0] if isinstance(data.get("errors"), list) and data.get("errors") else None)
             or f"IntaSend payout failed (HTTP {resp.status_code})"
         )
+        # A 4xx means IntaSend refused it, so nothing was sent. Anything else (a server error, or
+        # an "ok" without a tracking id) could have been sent, so it is never retried by itself.
+        refused = 400 <= resp.status_code < 500 and resp.status_code not in (408, 409)
         return {
             "success": False,
             "message": str(err_msg),
-            "retryable": resp.status_code >= 500,
-        }
-    except requests.exceptions.Timeout:
-        return {
-            "success": False,
-            "message": "IntaSend payout request timed out.",
             "retryable": False,
-            "uncertain": True,
+            "uncertain": not refused,
         }
     except Exception as e:
+        print(f"[INTASEND PAYOUT] unreadable answer: {e}")
         return {
             "success": False,
-            "message": f"Failed to connect to IntaSend: {str(e)}",
-            "retryable": True,
+            "message": "IntaSend sent an unreadable answer. Check IntaSend before retrying.",
+            "retryable": False,
+            "uncertain": True,
         }
 
 
@@ -241,7 +269,9 @@ def check_payout_status(tracking_id):
         tx_code = str(tx0.get("status_code") or "").upper()
         tx_status = str(tx0.get("status") or "").upper()
 
-        if tx_code == "TS100" or tx_status in ("SUCCESSFUL", "COMPLETE", "COMPLETED", "SUCCESS") or batch_code == "BC100" or batch_status in ("COMPLETED", "COMPLETE"):
+        # The batch being "completed" only means IntaSend finished processing it. Whether the
+        # money arrived is on the transfer itself, so that is the only thing we trust.
+        if tx_code == "TS100" or tx_status in ("SUCCESSFUL", "COMPLETE", "COMPLETED", "SUCCESS"):
             receipt = tx0.get("provider_reference") or tx0.get("transaction_id") or data.get("file_id") or tracking_id
             return {"state": "COMPLETED", "receipt": str(receipt)[:64], "reason": None}
 

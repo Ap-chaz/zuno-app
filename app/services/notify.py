@@ -40,3 +40,16 @@ def notify_phone(phone, title, body, type='transaction', related_id=None):
             notify_user(row['id'], title, body, type, related_id)
     except Exception:
         log.exception('notification lookup failed')
+
+
+def notify_admins(title, body, related_id=None):
+    """Something about money needs a person to look at it."""
+    try:
+        cursor = mysql.connection.cursor()
+        cursor.execute("SELECT id FROM users WHERE role = 'admin' AND is_active = 1")
+        admins = cursor.fetchall()
+        cursor.close()
+        for admin in admins:
+            notify_user(admin['id'], title, body, 'system', related_id)
+    except Exception:
+        log.exception('admin notification failed')

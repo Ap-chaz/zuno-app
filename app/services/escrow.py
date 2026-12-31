@@ -18,7 +18,7 @@
 
 from datetime import datetime
 from app import mysql
-from app.utils.helpers import log_transaction_action
+from app.utils.helpers import MIN_PAYOUT_KES, log_transaction_action
 from app.utils.validators import normalize_phone
 
 RELEASE = 'RELEASE'   # all of seller_receives -> seller          => COMPLETED
@@ -96,6 +96,11 @@ def settle_transaction(transaction_id, outcome, from_statuses, triggered_by,
                     f"Split total (Ksh {sb + ss:,}) exceeds the funds held "
                     f"(Ksh {int(txn['buyer_pays']):,}).",
                     code='BAD_SPLIT')
+            if 0 < sb < MIN_PAYOUT_KES or 0 < ss < MIN_PAYOUT_KES:
+                conn.rollback()
+                return SettleResult(
+                    False, f"M-Pesa cannot send less than Ksh {MIN_PAYOUT_KES}. Give each side "
+                           f"Ksh {MIN_PAYOUT_KES} or more, or nothing.", code='BAD_SPLIT')
             if sb:
                 payouts.append(('SPLIT_BUYER', sb, buyer_phone))
             if ss:

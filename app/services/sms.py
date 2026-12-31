@@ -21,6 +21,8 @@ import africastalking
 import os
 import requests
 
+from app.utils.helpers import mask_codes, mask_contact
+
 # Initialize Africa's Talking with credentials from .env
 # In sandbox mode, no real SMS is sent — it shows in the AT dashboard
 africastalking.initialize(
@@ -59,12 +61,18 @@ def _send_sms_brevo(phone_number, message):
             timeout=10,
         )
         if resp.status_code in (200, 201, 202):
-            print(f"[BREVO SMS] Sent to {recipient}: {resp.text}")
+            print(f"[BREVO SMS] Sent to {mask_contact(recipient)}")
             return True
-        print(f"[BREVO SMS WARN] ({resp.status_code}) to {recipient}: {resp.text}")
+        print(f"[BREVO SMS WARN] ({resp.status_code}) to {mask_contact(recipient)}: {resp.text[:300]}")
     except Exception as exc:
         print(f"[BREVO SMS ERROR] {exc}")
     return False
+
+
+def sms_enabled():
+    """Can a text really reach a phone, or is email the only thing that works?"""
+    brevo = os.getenv('BREVO_API_KEY') and os.getenv('BREVO_SMS_ENABLED', '').lower() in ('1', 'true', 'yes')
+    return bool(os.getenv('AT_API_KEY') or brevo)
 
 
 def send_sms(phone_number, message):
@@ -94,7 +102,7 @@ def send_sms(phone_number, message):
     # Local testing only: with no Africa's Talking key, show the SMS in the
     # API window instead of sending it. Real sending resumes once the key is set.
     if not os.getenv('AT_API_KEY'):
-        print(f"[SMS DEV - not sent] To {phone_number}: {message}")
+        print(mask_codes(f"[SMS DEV - not sent] To {mask_contact(phone_number)}: {message}"))
         return True
 
     try:
@@ -110,12 +118,12 @@ def send_sms(phone_number, message):
             sender_id=os.getenv('AT_SENDER_ID', 'ZUNO')
         )
 
-        print(f"[SMS] Sent to {phone_number}: {response}")
+        print(f"[SMS] Sent to {mask_contact(phone_number)}")
         return True
 
     except Exception as e:
         # Log the error but don't crash the application
-        print(f"[SMS ERROR] Failed to send to {phone_number}: {str(e)}")
+        print(f"[SMS ERROR] Failed to send to {mask_contact(phone_number)}: {str(e)}")
         return False
 
 

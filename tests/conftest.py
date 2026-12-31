@@ -72,7 +72,8 @@ def clean(app):
     cur.execute("SET FOREIGN_KEY_CHECKS=0")
     for t in ('payouts', 'disputes', 'dispute_evidence', 'negotiation_messages', 'transaction_logs',
               'transactions', 'deal_contracts', 'ratings', 'mpesa_events', 'otp_verifications',
-              'seller_reputation', 'security_logs', 'notifications', 'users'):
+              'seller_reputation', 'security_logs', 'notifications', 'kyc_submissions',
+              'support_tickets', 'product_catalog', 'users'):
         cur.execute(f"TRUNCATE TABLE {t}")
     cur.execute("SET FOREIGN_KEY_CHECKS=1")
     c.close()
@@ -143,7 +144,7 @@ class Helpers:
         return u
 
     def make_txn(self, seller, buyer, status='FUNDED', amount=1000, txn_id=None):
-        """Insert a transaction directly (as the contract flow would). Fees: 2.5%, split 50/50."""
+        """Insert a transaction directly (as the contract flow would). Fees: 5%, split 50/50."""
         from app.utils.helpers import calculate_fees
         f = calculate_fees(amount)
         self.n += 1

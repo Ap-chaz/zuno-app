@@ -23,9 +23,12 @@ def fake_upload(monkeypatch, ok=True):
     return calls
 
 
+JPEG = b'\xff\xd8\xff\xe0' + b'photo' * 5
+
+
 def ship_photo(client, s, t, mime='image/jpeg', **fields):
     return client.post(f'/api/transactions/{t}/ship', headers=s['h'], content_type='multipart/form-data',
-                       data={'receipt': (io.BytesIO(b'photo'), 'r.jpg', mime), **fields})
+                       data={'receipt': (io.BytesIO(JPEG if mime.startswith('image/jp') else b'photo'), 'r.jpg', mime), **fields})
 
 
 def row(db, t):

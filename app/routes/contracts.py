@@ -27,7 +27,7 @@ from app.utils.validators import (
 )
 from app.services.notify import notify_phone
 from app.services.sms import send_sms
-from app.utils.auth import current_user
+from app.utils.auth import current_user, is_same_person
 from app.utils.errors import err
 from app.utils.helpers import tier_limit
 from app.utils.security import check_rate_limit
@@ -63,8 +63,7 @@ def create_contract():
         "buyer_expectations": "Size 42, black/white, brand new with box and receipt",
         "delivery_method": "PLATFORM_COURIER",
         "pickup_location": "Westlands Nairobi",                 (optional)
-        "delivery_location": "Kilimani Nairobi",                (optional)
-        "buyer_name": "John Kamau"                              (optional, defaults to account name)
+        "delivery_location": "Kilimani Nairobi"                 (optional)
     }
     """
     rate_limit_error = check_rate_limit(10, 1, scope='contracts_create')
@@ -130,7 +129,7 @@ def create_contract():
             return err('This seller’s identity verification is currently under review. Deals can only be created once the seller is approved.', 400, 'SELLER_VERIFICATION_PENDING')
         return err('This seller has not completed identity verification (KYC). Deals can only be created with verified sellers.', 400, 'SELLER_NOT_VERIFIED')
 
-    if seller['id'] == user['id']:
+    if is_same_person(user, seller):
         cursor.close()
         return err('You cannot start a deal with yourself', 400, 'SELF_DEAL')
 
@@ -143,7 +142,8 @@ def create_contract():
                    f"higher value deals.", 400, 'TIER_LIMIT_EXCEEDED')
 
     expires_at = datetime.now() + timedelta(hours=CONTRACT_EXPIRY_HOURS)
-    buyer_name = str(data.get('buyer_name') or user['full_name']).strip()
+    # Always the account's own name: a typed one could pretend to be somebody else
+    buyer_name = user['full_name']
 
     cursor.execute("""
         INSERT INTO deal_contracts (
@@ -156,12 +156,12 @@ def create_contract():
     """, (
         seller['id'], user['id'], user['phone_number'], buyer_name,
         str(data['item_name']).strip()[:255],
-        str(data.get('item_description', '')).strip(),
+        str(data.get('item_description') or '').strip()[:5000],
         int(float(data['agreed_amount'])),
-        str(data['buyer_expectations']).strip(),
+        str(data['buyer_expectations']).strip()[:5000],
         data['delivery_method'],
-        str(data.get('pickup_location', ''))[:255],
-        str(data.get('delivery_location', ''))[:255],
+        str(data.get('pickup_location') or '')[:255],
+        str(data.get('delivery_location') or '')[:255],
         expires_at
     ))
     contract_id = cursor.lastrowid
@@ -170,7 +170,7 @@ def create_contract():
 
     send_sms(
         seller['phone_number'],
-        f"Zuno: New deal request from {buyer_name} for '{data['item_name']}' at "
+        f"Zuno: New deal request from {buyer_name} for '{str(data['item_name']).strip()[:80]}' at "
         f"Ksh {int(float(data['agreed_amount'])):,}. Contract ID: {contract_id}. "
         f"Log in to Zuno to review and respond. You have {CONTRACT_EXPIRY_HOURS} hours."
     )
@@ -258,10 +258,11 @@ def confirm_contract(contract_id):
     }
     """
     user_id = get_jwt_identity()
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
     # Seller must provide a confirmation statement
-    if not data or not data.get('seller_confirmation', '').strip():
+    confirmation = str(data.get('seller_confirmation') or '').strip()[:5000]
+    if not confirmation:
         return jsonify({
             'error': 'Please provide your confirmation statement '
                      'describing exactly what you will deliver.'
@@ -325,7 +326,7 @@ def confirm_contract(contract_id):
             delivery_method_agreed = TRUE
         WHERE id = %s AND status = 'SELLER_REVIEWING'
     """, (
-        data['seller_confirmation'].strip(),
+        confirmation,
         datetime.now(),
         contract_id
     ))
@@ -375,7 +376,7 @@ def reject_contract(contract_id):
     }
     """
     user_id = get_jwt_identity()
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
     cursor = mysql.connection.cursor()
     cursor.execute("""
@@ -397,7 +398,7 @@ def reject_contract(contract_id):
         }), 400
 
     data = data or {}
-    reason = str(data.get('reason') or 'Seller cannot meet requirements').strip()
+    reason = str(data.get('reason') or 'Seller cannot meet requirements').strip()[:1000]
 
     cursor.execute("""
         UPDATE deal_contracts SET
@@ -405,8 +406,11 @@ def reject_contract(contract_id):
             seller_confirmation = %s
         WHERE id = %s AND status = 'SELLER_REVIEWING'
     """, (reason, contract_id))
+    changed = cursor.rowcount == 1
     mysql.connection.commit()
     cursor.close()
+    if not changed:
+        return err('This contract is no longer awaiting your response.', 409, 'CONFLICT')
 
     # Notify buyer of rejection
     send_sms(
@@ -460,7 +464,9 @@ def get_my_contracts():
 
     cursor = mysql.connection.cursor()
     cursor.execute(f"""
-        SELECT * FROM deal_contracts
+        SELECT deal_contracts.*,
+               (SELECT id FROM transactions WHERE contract_id = deal_contracts.id LIMIT 1) AS transaction_id
+        FROM deal_contracts
         WHERE {' AND '.join(where)}
         ORDER BY created_at DESC LIMIT 500
     """, params)

@@ -6,9 +6,60 @@
 # Identity comes from the JWT; the relationship to the deal comes from the
 # database (transactions.seller_id / transactions.buyer_user_id).
 
-from flask_jwt_extended import get_jwt_identity
+import hashlib
+import hmac
+import re
+
+from flask_jwt_extended import create_access_token, get_jwt_identity
 from app import mysql
 from app.utils.validators import same_phone
+
+
+def _password_mark(password_hash):
+    """Changes whenever the password changes. Put in every token so old tokens stop working."""
+    return hashlib.sha256(str(password_hash).encode()).hexdigest()[:16]
+
+
+def issue_token(user):
+    return create_access_token(identity=str(user['id']),
+                               additional_claims={'pv': _password_mark(user['password_hash'])})
+
+
+def token_is_revoked(payload):
+    """
+    Checked on every signed-in request: a token dies as soon as the account is suspended or
+    deleted, or its password is changed, instead of living on until it expires.
+    """
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT is_active, password_hash FROM users WHERE id = %s", (payload.get('sub'),))
+    user = cursor.fetchone()
+    cursor.close()
+    if not user or not user['is_active']:
+        return True
+    mark = payload.get('pv')
+    # Tokens issued before this check existed carry no mark; they run out within a day.
+    return bool(mark) and not hmac.compare_digest(str(mark), _password_mark(user['password_hash']))
+
+
+def is_same_person(user_a, user_b):
+    """
+    Two accounts, one person? Phone numbers and emails are unique per account, so the ID number
+    from the identity check is what gives a second account away.
+    """
+    if user_a['id'] == user_b['id'] or same_phone(user_a.get('phone_number'), user_b.get('phone_number')):
+        return True
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT id, LOWER(email) AS email, national_id FROM users WHERE id IN (%s, %s)",
+                   (user_a['id'], user_b['id']))
+    rows = cursor.fetchall()
+    cursor.close()
+    if len(rows) != 2:
+        return False
+    a, b = rows
+    if a['email'] and a['email'] == b['email']:
+        return True
+    ids = [re.sub(r'[^A-Z0-9]', '', str(r['national_id'] or '').upper()) for r in rows]
+    return bool(ids[0]) and ids[0] == ids[1]
 
 
 def current_user():
@@ -19,7 +70,7 @@ def current_user():
     cursor = mysql.connection.cursor()
     cursor.execute("""
         SELECT id, full_name, phone_number, email, role, is_active,
-               is_verified, phone_verified, seller_tier
+               is_verified, phone_verified, seller_tier, verification_status
         FROM users WHERE id = %s
     """, (user_id,))
     user = cursor.fetchone()
