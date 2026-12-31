@@ -51,6 +51,7 @@ const columns = [
       { to: "/pricing", label: "Pricing" },
       { to: "/for-buyers", label: "For buyers" },
       { to: "/for-sellers", label: "For sellers" },
+      { to: "/developers", label: "Developers" },
     ],
   },
   {

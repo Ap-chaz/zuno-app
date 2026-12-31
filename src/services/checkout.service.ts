@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/api/client";
 import { toIso } from "@/lib/api/mappers";
+import { calculateFlatFee } from "@/lib/fees";
 
 /** Checkout on sellers' own websites: the shopper has no account, only a session or a private link. */
 export interface PayState {
@@ -57,13 +58,45 @@ export interface GuestDeal {
 const session = (id: string) => `/v1/checkout/sessions/${encodeURIComponent(id)}`;
 const deal = (id: string) => `/v1/deals/${encodeURIComponent(id)}`;
 
+/** The demo on the public Developers page. It never talks to the server. */
+export const DEMO_SESSION = "demo";
+export const DEMO_ORDER = { item: "Leather bag", price: 2500 };
+
+function demoSession(): CheckoutSession {
+  const fee = calculateFlatFee(DEMO_ORDER.price);
+  return {
+    session_id: DEMO_SESSION,
+    mode: "test",
+    status: "OPEN",
+    transaction_id: null,
+    api_ref: null,
+    deal_status: null,
+    last_failure: null,
+    seller: { name: "Pretend Shop", verified: true },
+    item_name: DEMO_ORDER.item,
+    item_description: null,
+    redirect_url: null,
+    fee_breakdown: {
+      item_price: fee.itemPrice,
+      buyer_fee_share: fee.buyerFeeShare,
+      buyer_pays: fee.buyerDeposit,
+    },
+  };
+}
+
+type PayAnswer = PayState & { instruction?: string; authorization_url?: string };
+
 export const checkoutService = {
-  get: (id: string) => apiClient.get<CheckoutSession>(session(id)),
-  pay: (id: string, buyer: { name: string; phone: string; email: string }) =>
-    apiClient.post<PayState & { instruction?: string; authorization_url?: string }>(
-      `${session(id)}/pay`,
-      buyer,
-    ),
+  get: async (id: string): Promise<CheckoutSession> =>
+    id === DEMO_SESSION ? demoSession() : apiClient.get<CheckoutSession>(session(id)),
+  pay: async (
+    id: string,
+    buyer: { name: string; phone: string; email: string },
+  ): Promise<PayAnswer> => {
+    if (id !== DEMO_SESSION) return apiClient.post<PayAnswer>(`${session(id)}/pay`, buyer);
+    await new Promise((done) => setTimeout(done, 1500));
+    return { ...demoSession(), status: "PAID", deal_status: "FUNDED" };
+  },
   status: (id: string) => apiClient.get<PayState>(`${session(id)}/status`),
 
   deal: async (id: string, sig: string): Promise<GuestDeal> => {

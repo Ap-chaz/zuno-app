@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { HelpCircle, Settings } from "lucide-react";
+import { Code, HelpCircle, Settings } from "lucide-react";
 import { buyerNavItems, sellerNavItems } from "@/components/zuno/nav-items";
 import { Logo } from "@/components/zuno/Logo";
 import { useLanguage } from "@/hooks/useLanguage";
@@ -23,6 +23,9 @@ export function Sidebar({ variant = "buyer" }: { variant?: "buyer" | "seller" })
   const root = variant === "seller" ? "/seller" : "/app";
 
   const secondary = [
+    ...(variant === "seller"
+      ? [{ to: "/seller/developers", label: t("nav_developers"), icon: Code }]
+      : []),
     { to: `${root}/settings`, label: t("nav_settings"), icon: Settings },
     { to: variant === "seller" ? "/seller/help" : "/help", label: t("nav_help"), icon: HelpCircle },
   ];

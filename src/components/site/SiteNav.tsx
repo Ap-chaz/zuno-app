@@ -24,6 +24,7 @@ const DARK_TOP = [
   "/pricing",
   "/security",
   "/about",
+  "/developers",
 ];
 
 export function SiteNav() {

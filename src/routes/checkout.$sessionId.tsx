@@ -196,7 +196,9 @@ function Pay({
         </div>
         <p className="mt-5 text-[14px] text-muted-foreground">
           {test
-            ? "In a real order the buyer now gets an email with a private link. Here is the test one:"
+            ? state.test_deal_url
+              ? "In a real order the buyer now gets an email with a private link. Here is the test one:"
+              : "In a real order the buyer now gets an email with a private link, to follow the order, release the money or report a problem."
             : "We've emailed you a private link. Use it to follow your order, release the money or report a problem. Don't share it, not even with the seller."}
         </p>
         <div className="mt-4 space-y-3">

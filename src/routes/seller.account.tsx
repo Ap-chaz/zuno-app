@@ -81,8 +81,8 @@ function SellerAccount() {
         <ListRow icon={Users} label="Customers" to="/seller/customers" />
         <ListRow
           icon={Code}
-          label="Pay button for your website"
-          note="Keys, webhooks and code to copy"
+          label="Developers"
+          note="Pay button, keys and code for your website"
           to="/seller/developers"
         />
       </RowGroup>

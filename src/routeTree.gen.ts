@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AcceptableUseRouteImport } from './routes/acceptable-use'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as DisputePolicyRouteImport } from './routes/dispute-policy'
 import { Route as ForBuyersRouteImport } from './routes/for-buyers'
 import { Route as ForSellersRouteImport } from './routes/for-sellers'
@@ -99,6 +100,11 @@ const AcceptableUseRoute = AcceptableUseRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevelopersRoute = DevelopersRouteImport.update({
+  id: '/developers',
+  path: '/developers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DisputePolicyRoute = DisputePolicyRouteImport.update({
@@ -442,6 +448,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/acceptable-use': typeof AcceptableUseRoute
   '/app': typeof AppRouteWithChildren
+  '/developers': typeof DevelopersRoute
   '/dispute-policy': typeof DisputePolicyRoute
   '/for-buyers': typeof ForBuyersRoute
   '/for-sellers': typeof ForSellersRoute
@@ -514,6 +521,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/acceptable-use': typeof AcceptableUseRoute
+  '/developers': typeof DevelopersRoute
   '/dispute-policy': typeof DisputePolicyRoute
   '/for-buyers': typeof ForBuyersRoute
   '/for-sellers': typeof ForSellersRoute
@@ -587,6 +595,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/acceptable-use': typeof AcceptableUseRoute
   '/app': typeof AppRouteWithChildren
+  '/developers': typeof DevelopersRoute
   '/dispute-policy': typeof DisputePolicyRoute
   '/for-buyers': typeof ForBuyersRoute
   '/for-sellers': typeof ForSellersRoute
@@ -662,6 +671,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/acceptable-use'
     | '/app'
+    | '/developers'
     | '/dispute-policy'
     | '/for-buyers'
     | '/for-sellers'
@@ -734,6 +744,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/acceptable-use'
+    | '/developers'
     | '/dispute-policy'
     | '/for-buyers'
     | '/for-sellers'
@@ -806,6 +817,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/acceptable-use'
     | '/app'
+    | '/developers'
     | '/dispute-policy'
     | '/for-buyers'
     | '/for-sellers'
@@ -880,6 +892,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AcceptableUseRoute: typeof AcceptableUseRoute
   AppRoute: typeof AppRouteWithChildren
+  DevelopersRoute: typeof DevelopersRoute
   DisputePolicyRoute: typeof DisputePolicyRoute
   ForBuyersRoute: typeof ForBuyersRoute
   ForSellersRoute: typeof ForSellersRoute
@@ -944,6 +957,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/developers': {
+      id: '/developers'
+      path: '/developers'
+      fullPath: '/developers'
+      preLoaderRoute: typeof DevelopersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dispute-policy': {
@@ -1506,6 +1526,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AcceptableUseRoute: AcceptableUseRoute,
   AppRoute: AppRouteWithChildren,
+  DevelopersRoute: DevelopersRoute,
   DisputePolicyRoute: DisputePolicyRoute,
   ForBuyersRoute: ForBuyersRoute,
   ForSellersRoute: ForSellersRoute,
