@@ -77,6 +77,21 @@ def _ensure_schema():
             if stmt.strip():
                 cur.execute(stmt)
 
+        # CREATE TABLE IF NOT EXISTS never changes a table that is already there,
+        # so columns added later are filled in here. Shipping depends on this one.
+        cur.execute("""
+            SELECT COUNT(*) FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = 'transactions'
+              AND column_name = 'shipping_receipt_url'
+        """)
+        if cur.fetchone()[0] == 0:
+            try:
+                cur.execute("ALTER TABLE transactions ADD COLUMN shipping_receipt_url "
+                            "VARCHAR(500) NULL AFTER courier_name")
+            except MySQLdb.OperationalError as e:
+                if e.args[0] != 1060:  # 1060 = another worker added it a moment ago
+                    raise
+
         # Promote any existing users listed in ADMIN_EMAILS or ADMIN_PHONES to role='admin'
         admin_emails = [e.strip().lower() for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()]
         admin_phones = [normalize_phone(p.strip()) or p.strip() for p in os.getenv('ADMIN_PHONES', '').split(',') if p.strip()]

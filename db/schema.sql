@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   shipping_notes TEXT NULL,
   tracking_number VARCHAR(100) NULL,
   courier_name VARCHAR(100) NULL,
+  shipping_receipt_url VARCHAR(500) NULL,  -- photo of the courier receipt
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   funded_at DATETIME NULL,
   shipped_at DATETIME NULL,

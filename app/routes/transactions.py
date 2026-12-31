@@ -58,6 +58,14 @@ transactions_bp = Blueprint('transactions', __name__)
 
 INSPECTION_HOURS = int(os.getenv('INSPECTION_WINDOW_HOURS', 24))
 
+RECEIPT_MIME = {'image/jpeg', 'image/png', 'image/webp'}
+
+
+def _is_tracking_number(value):
+    """Catches blanks and filler like 'n/a', 'none' or '000'. It cannot prove a number is genuine."""
+    chars = [c for c in value if c.isalnum()]
+    return len(chars) >= 5 and any(c.isdigit() for c in chars) and len(set(chars)) > 1
+
 
 # ══════════════════════════════════════════════════════════════
 # ENDPOINT 1 — CREATE TRANSACTION
@@ -410,13 +418,27 @@ def mark_shipped(transaction_id):
     POST /api/transactions/<transaction_id>/ship
 
     Seller marks the item as shipped after payment is confirmed (status FUNDED).
+    Proof is required: a tracking number, or a photo of the courier receipt.
 
-    Body: { "shipping_notes": "...", "tracking_number": "...", "courier_name": "G4S" }
+    JSON body: { "tracking_number": "...", "courier_name": "G4S", "shipping_notes": "..." }
+    or multipart/form-data with the same fields plus `receipt` (jpeg/png/webp).
     """
+    rate_limit_error = check_rate_limit(10, 1, scope='ship')
+    if rate_limit_error:
+        return rate_limit_error
+
     user = current_user()
     if not user:
         return err('Account not found or suspended', 401, 'UNAUTHENTICATED')
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = request.form
+    tracking = str(data.get('tracking_number') or '').strip()[:100]
+    courier = str(data.get('courier_name') or '').strip()[:100]
+    notes = str(data.get('shipping_notes') or '').strip()[:1000]
+    receipt = request.files.get('receipt')
+    if receipt and not receipt.filename:
+        receipt = None
 
     cursor = mysql.connection.cursor()
     cursor.execute("SELECT * FROM transactions WHERE id = %s AND seller_id = %s",
@@ -427,32 +449,59 @@ def mark_shipped(transaction_id):
         cursor.close()
         return err('Transaction not found', 404, 'NOT_FOUND')
 
+    # Check the state before uploading anything
+    if txn['status'] != 'FUNDED':
+        cursor.close()
+        return err(f"Cannot mark as shipped. Current status is '{txn['status']}'. "
+                   f"Transaction must be FUNDED first.", 400, 'BAD_STATE')
+
+    if tracking and not _is_tracking_number(tracking):
+        cursor.close()
+        return err("That doesn't look like a tracking number. Copy it from the courier receipt, "
+                   "or leave it empty and add a photo of the receipt.", 400, 'INVALID_TRACKING')
+    if not tracking and not receipt:
+        cursor.close()
+        return err('Add a tracking number or a photo of the courier receipt.',
+                   400, 'SHIPPING_PROOF_REQUIRED')
+
+    receipt_url = None
+    if receipt:
+        if receipt.mimetype not in RECEIPT_MIME:
+            cursor.close()
+            return err('The receipt must be a JPG, PNG or WEBP photo.', 400, 'INVALID_FILE_TYPE')
+        # Release the read before a slow upload
+        mysql.connection.commit()
+        from app.services.upload import upload_shipping_receipt
+        result = upload_shipping_receipt(receipt, transaction_id)
+        if not result['success']:
+            cursor.close()
+            return err('The photo could not be uploaded, so the item is not marked as shipped. '
+                       'Please try again.', 502, 'UPLOAD_FAILED')
+        receipt_url = result['url']
+
     now = datetime.now()
     # The WHERE status='FUNDED' makes this safe against double submits
     cursor.execute("""
         UPDATE transactions SET
             status = 'IN_TRANSIT', shipped_at = %s, shipping_notes = %s,
-            tracking_number = %s, courier_name = %s
+            tracking_number = %s, courier_name = %s, shipping_receipt_url = %s
         WHERE id = %s AND status = 'FUNDED'
-    """, (now, str(data.get('shipping_notes', ''))[:1000],
-          str(data.get('tracking_number', ''))[:100],
-          str(data.get('courier_name', ''))[:100], transaction_id))
+    """, (now, notes, tracking or None, courier or None, receipt_url, transaction_id))
     changed = cursor.rowcount == 1
     mysql.connection.commit()
     cursor.close()
 
     if not changed:
-        return err(f"Cannot mark as shipped. Current status is '{txn['status']}'. "
-                   f"Transaction must be FUNDED first.", 400, 'BAD_STATE')
+        return err('This deal just changed. Refresh and try again.', 409, 'CONFLICT')
 
     log_transaction_action(
         transaction_id, action='STATUS_CHANGED', performed_by=str(user['id']),
         old_value='FUNDED', new_value='IN_TRANSIT',
-        details=f"Tracking: {data.get('tracking_number') or 'Not provided'}")
+        details=f"Tracking: {tracking or 'none'}. Receipt photo: {receipt_url or 'none'}")
 
     send_item_shipped_notification(
         txn['buyer_phone'], txn['item_name'],
-        data.get('tracking_number', ''), transaction_id)
+        tracking, transaction_id, has_receipt=bool(receipt_url))
     notify_phone(txn['buyer_phone'], 'Your item is on its way',
                  f"'{txn['item_name']}' was marked as shipped. Inspect it, then approve or report a problem.",
                  'transaction', transaction_id)

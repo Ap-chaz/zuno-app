@@ -110,6 +110,25 @@ def upload_dispute_evidence(file, dispute_id, submitted_by):
         }
 
 
+def upload_shipping_receipt(file, transaction_id):
+    """Uploads the photo of a courier receipt. Cloudinary rejects anything that is not an image."""
+    _configure_cloudinary()
+
+    try:
+        result = cloudinary.uploader.upload(
+            file,
+            folder=f"zuno/shipping/{transaction_id}",
+            tags=["shipping_receipt"],
+            transformation=[{'width': 1600, 'crop': 'limit'}, {'quality': 'auto'}],
+            resource_type='image'
+        )
+        return {'success': True, 'url': result['secure_url']}
+
+    except Exception as e:
+        print(f"[CLOUDINARY] Shipping receipt upload failed: {str(e)}")
+        return {'success': False, 'error': str(e)}
+
+
 def upload_product_photo(file, seller_id, product_name):
     """
     Uploads a product catalog photo to Cloudinary.

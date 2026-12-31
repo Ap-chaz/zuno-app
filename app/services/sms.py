@@ -154,11 +154,13 @@ def send_deal_funded_notification(seller_phone, item_name, amount, transaction_i
     return send_sms(seller_phone, message)
 
 
-def send_item_shipped_notification(buyer_phone, item_name, tracking, transaction_id):
+def send_item_shipped_notification(buyer_phone, item_name, tracking, transaction_id, has_receipt=False):
     """
     Notifies buyer that their item has been shipped.
     """
-    tracking_info = f"Tracking: {tracking}." if tracking else "No tracking number provided."
+    tracking_info = (f"Tracking: {tracking}." if tracking
+                     else "The courier receipt is on your deal in Zuno." if has_receipt
+                     else "No tracking number provided.")
     message = (
         f"Zuno: Your order '{item_name}' has been shipped! "
         f"{tracking_info} "
