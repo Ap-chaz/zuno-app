@@ -401,6 +401,25 @@ def send_guest_email(email, name, title, body, link):
         return False
 
 
+def send_security_email(email, name, title, body):
+    """Something about how this account is protected has changed. Never raises."""
+    text = f"Hello {name},\n\n{body}\n\nNeed help? {SUPPORT_EMAIL}"
+    html = (f"<html><body style=\"font-family: Arial, sans-serif; color: #141a29\">"
+            f"<p>Hello {escape(name)},</p><p>{escape(body)}</p>"
+            f"<p style=\"color:#6b7280;font-size:13px\">Need help? {SUPPORT_EMAIL}</p></body></html>")
+    try:
+        if os.getenv('BREVO_API_KEY'):
+            return _send_via_brevo(email, name, f"ZUNO: {title}", html, text)
+        if not os.getenv('MAIL_USERNAME') or not os.getenv('MAIL_PASSWORD'):
+            print(f"[EMAIL DEV - not sent] '{title}' for {mask_contact(email)}")
+            return True
+        mail.send(Message(subject=f"ZUNO: {title}", recipients=[email], body=text, html=html))
+        return True
+    except Exception as e:
+        print(f"[EMAIL ERROR] '{title}' for {mask_contact(email)}: {e}")
+        return False
+
+
 def send_support_email(ticket_id, name, email, subject, message):
     """
     Every support message goes to SUPPORT_EMAIL. Replying to it writes back to the person.

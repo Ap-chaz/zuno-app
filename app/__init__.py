@@ -80,6 +80,16 @@ def _add_missing_columns(cur):
             ('is_test', 'BOOLEAN NOT NULL DEFAULT FALSE')):
         if name not in have:
             run(f"ALTER TABLE transactions ADD COLUMN {name} {kind}", already=(1060,))
+    for table, columns in (
+            ('users', (('totp_secret', 'VARCHAR(255) NULL'), ('totp_enabled_at', 'DATETIME NULL'),
+                       ('totp_last_step', 'BIGINT NULL'), ('totp_backup_codes', 'TEXT NULL'))),
+            ('kyc_submissions', (('provider_session_id', 'VARCHAR(64) NULL'), ('check_notes', 'TEXT NULL')))):
+        cur.execute("SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = DATABASE() AND table_name = %s", (table,))
+        there = {row[0].lower() for row in cur.fetchall()}
+        for name, kind in columns:
+            if name not in there:
+                run(f"ALTER TABLE {table} ADD COLUMN {name} {kind}", already=(1060,))
     # Orders from a store's checkout have no written agreement behind them
     if have.get('contract_id') == 'NO':
         run("ALTER TABLE transactions MODIFY contract_id INT NULL")
@@ -282,8 +292,12 @@ def create_app(run_scheduler=None):
     from app.routes.notifications import notifications_bp
     from app.routes.support import support_bp
     from app.routes.merchant import checkout_bp, developers_bp
+    from app.routes.two_factor import two_factor_bp
+    from app.routes.identity import identity_bp
 
     app.register_blueprint(auth_bp,         url_prefix='/api/auth')
+    app.register_blueprint(two_factor_bp,   url_prefix='/api/auth/2fa')
+    app.register_blueprint(identity_bp,     url_prefix='/api/auth/kyc')
     app.register_blueprint(contracts_bp,    url_prefix='/api/contracts')
     app.register_blueprint(transactions_bp, url_prefix='/api/transactions')
     app.register_blueprint(payments_bp,     url_prefix='/api/payments')

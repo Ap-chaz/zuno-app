@@ -9,6 +9,7 @@
 #   process_pending_payouts            every 2 min   send queued M-Pesa B2C payouts / refunds
 #   recover_missed_payments            every 5 min   buyer paid but the webhook never arrived -> fund
 #   flag_stuck_payouts                 every 15 min  payouts with no result   -> NEEDS_REVIEW
+#   finish_identity_checks              every 15 min  ID check finished but its message never arrived
 #   lift_expired_suspensions           every hour    suspended_until passed   -> account active again
 #
 # WHERE THEY RUN
@@ -423,6 +424,16 @@ def send_webhooks(app):
                 deliver_due()
 
 
+# ── 7. Finish ID checks whose result never reached us ─────────
+
+def finish_identity_checks(app):
+    with app.app_context():
+        with job_lock('identity') as got:
+            if got:
+                from app.services.identity import check_open_sessions
+                check_open_sessions()
+
+
 # ── Wiring ────────────────────────────────────────────────────
 
 def _add_jobs(scheduler, app):
@@ -438,6 +449,8 @@ def _add_jobs(scheduler, app):
                       minutes=5, id='recover_missed_payments', replace_existing=True)
     scheduler.add_job(send_webhooks, args=[app], trigger='interval',
                       seconds=20, id='send_webhooks', replace_existing=True)
+    scheduler.add_job(finish_identity_checks, args=[app], trigger='interval',
+                      minutes=15, id='finish_identity_checks', replace_existing=True)
     scheduler.add_job(flag_stuck_payouts, args=[app], trigger='interval',
                       minutes=15, id='flag_stuck_payouts', replace_existing=True)
     scheduler.add_job(lift_expired_suspensions, args=[app], trigger='interval',

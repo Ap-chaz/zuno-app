@@ -15,30 +15,43 @@ from app import mysql
 from app.utils.validators import same_phone
 
 
-def _password_mark(password_hash):
+def password_mark(password_hash):
     """Changes whenever the password changes. Put in every token so old tokens stop working."""
     return hashlib.sha256(str(password_hash).encode()).hexdigest()[:16]
 
 
+def _authenticator_mark(user):
+    """Ties an admin's token to their authenticator app: replacing or removing it ends every session."""
+    return hashlib.sha256(str(user['totp_secret']).encode()).hexdigest()[:16]
+
+
 def issue_token(user):
-    return create_access_token(identity=str(user['id']),
-                               additional_claims={'pv': _password_mark(user['password_hash'])})
+    claims = {'pv': password_mark(user['password_hash'])}
+    if user['role'] == 'admin':
+        if not user['totp_secret']:
+            raise RuntimeError('An admin cannot be signed in without an authenticator app.')
+        claims['mfa'] = _authenticator_mark(user)
+    return create_access_token(identity=str(user['id']), additional_claims=claims)
 
 
 def token_is_revoked(payload):
     """
     Checked on every signed-in request: a token dies as soon as the account is suspended or
-    deleted, or its password is changed, instead of living on until it expires.
+    deleted, or its password is changed, instead of living on until it expires. An admin's token
+    is only good if it came from their authenticator app, whichever page or endpoint it is used on.
     """
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT is_active, password_hash FROM users WHERE id = %s", (payload.get('sub'),))
+    cursor.execute("SELECT is_active, password_hash, role, totp_secret FROM users WHERE id = %s", (payload.get('sub'),))
     user = cursor.fetchone()
     cursor.close()
     if not user or not user['is_active']:
         return True
+    if user['role'] == 'admin' and not (user['totp_secret'] and hmac.compare_digest(
+            str(payload.get('mfa') or ''), _authenticator_mark(user))):
+        return True
     mark = payload.get('pv')
     # Tokens issued before this check existed carry no mark; they run out within a day.
-    return bool(mark) and not hmac.compare_digest(str(mark), _password_mark(user['password_hash']))
+    return bool(mark) and not hmac.compare_digest(str(mark), password_mark(user['password_hash']))
 
 
 def is_same_person(user_a, user_b):

@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS users (
   suspended_until DATETIME NULL,
   failed_logins INT NOT NULL DEFAULT 0,
   locked_until DATETIME NULL,
+  totp_secret VARCHAR(255) NULL,
+  totp_enabled_at DATETIME NULL,
+  totp_last_step BIGINT NULL,
+  totp_backup_codes TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_users_phone (phone_number),
   UNIQUE KEY uq_users_email (email)
@@ -91,7 +95,26 @@ CREATE TABLE IF NOT EXISTS kyc_submissions (
   review_notes TEXT NULL,
   rejection_reason TEXT NULL,
   approved_at DATETIME NULL,
+  provider_session_id VARCHAR(64) NULL,
+  check_notes TEXT NULL,
   UNIQUE KEY uq_kyc_seller (seller_id)
+);
+
+-- One row for each automatic ID and selfie check (app/services/identity.py)
+-- state: OPEN, then one of APPROVED, REVIEW, DECLINED, CLOSED
+CREATE TABLE IF NOT EXISTS identity_sessions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  session_id VARCHAR(64) NOT NULL,
+  url VARCHAR(500) NOT NULL,
+  state VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+  reason VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL,
+  checked_at DATETIME NULL,
+  finished_at DATETIME NULL,
+  UNIQUE KEY uq_identity_session (session_id),
+  KEY ix_identity_user (user_id, created_at),
+  KEY ix_identity_state (state, created_at)
 );
 
 CREATE TABLE IF NOT EXISTS deal_contracts (

@@ -12,6 +12,8 @@ os.environ.update({
     'AT_API_KEY': 'test-key',
     'BREVO_SMS_ENABLED': '',
     'BREVO_API_KEY': '',
+    'DIDIT_API_KEY': '',
+    'DIDIT_WORKFLOW_ID': '',
 })
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -74,7 +76,7 @@ def clean(app):
               'transactions', 'deal_contracts', 'ratings', 'mpesa_events', 'otp_verifications',
               'seller_reputation', 'security_logs', 'notifications', 'kyc_submissions',
               'support_tickets', 'product_catalog', 'webhook_deliveries', 'checkout_sessions',
-              'merchant_api_keys', 'users'):
+              'merchant_api_keys', 'identity_sessions', 'users'):
         cur.execute(f"TRUNCATE TABLE {t}")
     cur.execute("SET FOREIGN_KEY_CHECKS=1")
     c.close()
@@ -138,9 +140,20 @@ class Helpers:
         return u
 
     def make_admin(self):
+        """An admin who has already signed in with their authenticator app."""
+        from app.services import totp
+        from app.utils.auth import issue_token
         u = self.make_user('buyer')
+        u['secret'] = totp.new_secret()
+        sealed = totp.seal(u['secret'], u['id'])
         c = _admin_conn(os.environ['DB_NAME'])
-        c.cursor().execute("UPDATE users SET role='admin' WHERE id=%s", (u['id'],))
+        cur = c.cursor(MySQLdb.cursors.DictCursor)
+        cur.execute("UPDATE users SET role='admin', totp_secret=%s, totp_enabled_at=NOW(), "
+                    "email=CONCAT('admin', id, '@example.com') WHERE id=%s", (sealed, u['id']))
+        cur.execute("SELECT * FROM users WHERE id=%s", (u['id'],))
+        with self.app.app_context():
+            u['token'] = issue_token(cur.fetchone())
+        u['h'] = {'Authorization': f"Bearer {u['token']}"}
         c.close()
         return u
 

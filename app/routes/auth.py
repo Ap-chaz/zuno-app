@@ -31,6 +31,7 @@ from app.utils.validators import (
     normalize_phone,
     valid_email
 )
+from app.routes.two_factor import code_needed
 from app.utils.auth import issue_token
 from app.utils.errors import err
 from app.utils.helpers import SUPPORT_EMAIL, tier_limit
@@ -291,6 +292,8 @@ def verify_otp():
     if not user['is_active']:
         return _suspended()
 
+    if user['role'] == 'admin':
+        return code_needed(user)
     return jsonify({'message': 'Phone number verified.',
                     'token': issue_token(user),
                     'user': _user_payload(user)}), 200
@@ -369,6 +372,12 @@ def login():
                         'code': 'PHONE_NOT_VERIFIED', 'status': 403,
                         'phone': user['phone_number'],
                         'email': user.get('email')}), 403
+
+    if user['role'] == 'admin':
+        # The count of wrong tries is only cleared once the code is right too. Otherwise someone
+        # with the password could clear it between guesses.
+        cursor.close()
+        return code_needed(user)
 
     cursor.execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = %s",
                    (user['id'],))
@@ -916,7 +925,8 @@ def submit_kyc():
             id_back_url = VALUES(id_back_url), selfie_url = VALUES(selfie_url),
             business_name = VALUES(business_name), business_type = VALUES(business_type),
             kra_pin = VALUES(kra_pin), status = 'RESUBMITTED', submitted_at = VALUES(submitted_at),
-            reviewed_at = NULL, reviewed_by = NULL, review_notes = NULL, rejection_reason = NULL
+            reviewed_at = NULL, reviewed_by = NULL, review_notes = NULL, rejection_reason = NULL,
+            provider_session_id = NULL, check_notes = NULL
     """, (user_id, legal_name, id_number, birth, urls['id_front'], urls['id_back'], urls['selfie'],
           business_name, business_type, kra_pin, datetime.now()))
 
@@ -968,7 +978,9 @@ def get_kyc_status():
     Returns the seller's current KYC status.
     Sellers use this to track their verification progress.
     """
+    from app.services import identity
     user_id = get_jwt_identity()
+    check = identity.latest(user_id)
 
     cursor = mysql.connection.cursor()
     cursor.execute("""
@@ -1014,6 +1026,8 @@ def get_kyc_status():
 
     return jsonify({
         'kyc_status': current_status,
+        'automatic': identity.enabled(),
+        'check': {'state': check['state'], 'reason': check['reason']} if check else None,
         'message': message,
         'is_verified': result['is_verified'],
         'seller_tier': result['seller_tier'],

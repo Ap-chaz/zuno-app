@@ -20,12 +20,14 @@ from app import mysql
 from app.utils.helpers import SUPPORT_EMAIL, log_transaction_action, tier_limit
 from app.utils.validators import validate_required_fields
 from app.utils.errors import err
+from app.services import identity
 from app.services.notify import notify_phone
 from app.services.sms import send_sms
 from app.services.escrow import settle_transaction, RELEASE, REFUND, SPLIT
 from app.services.intasend import is_intasend_configured
 from app.services.payouts import complete_payout, refresh_from_intasend
 from datetime import datetime, timedelta
+import json
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -482,6 +484,7 @@ def get_pending_kyc():
                k.id_front_url, k.id_back_url, k.selfie_url,
                COALESCE(k.business_name, u.business_name) AS business_name,
                k.business_type, k.kra_pin, k.status, k.submitted_at,
+               k.provider_session_id IS NOT NULL AS automatic, k.check_notes,
                u.phone_number, u.email, u.seller_tier, u.verification_status, u.role,
                u.full_name AS account_name
         FROM kyc_submissions k JOIN users u ON u.id = k.seller_id
@@ -497,6 +500,8 @@ def get_pending_kyc():
             sub['submitted_at'] = str(sub['submitted_at'])
         if sub.get('date_of_birth'):
             sub['date_of_birth'] = str(sub['date_of_birth'])
+        sub['automatic'] = bool(sub['automatic'])
+        sub['check_notes'] = json.loads(sub['check_notes'] or '[]')
 
     return jsonify({
         'pending_kyc': submissions,
@@ -554,6 +559,23 @@ def review_kyc(submission_id):
                        str(data.get('rejection_reason') or '').strip())
 
 
+@admin_bp.route('/kyc/<int:submission_id>/photos', methods=['GET'])
+@jwt_required()
+@require_admin
+def kyc_photos(submission_id):
+    """The photos from an automatic check. They stay with Didit; we only ask for a look."""
+    cursor = mysql.connection.cursor()
+    cursor.execute("SELECT provider_session_id FROM kyc_submissions WHERE id = %s", (submission_id,))
+    sub = cursor.fetchone()
+    cursor.close()
+    if not sub or not sub['provider_session_id'] or not identity.enabled():
+        return err('No photos found', 404, 'NOT_FOUND')
+    try:
+        return jsonify(identity.photos(sub['provider_session_id'])), 200
+    except identity.ProviderDown:
+        return err('The photos could not be loaded. Try again shortly.', 503, 'TRY_AGAIN')
+
+
 def _decide_kyc(submission_id, decision, notes, reason):
     """
     Approve or reject ONE set of documents that is waiting for a decision.
@@ -578,7 +600,11 @@ def _decide_kyc(submission_id, decision, notes, reason):
         problem = err('KYC submission not found', 404, 'NOT_FOUND')
     elif sub['status'] not in KYC_WAITING:
         problem = err(f"These documents were already {sub['status'].lower()}.", 409, 'BAD_STATE')
-    elif decision == 'APPROVED' and not (sub['id_front_url'] and sub['selfie_url']):
+    elif decision == 'APPROVED' and not sub['national_id_number'].strip():
+        problem = err('The ID number could not be read. Turn this down so they can send their ID again.',
+                      400, 'NO_ID_NUMBER')
+    elif decision == 'APPROVED' and not sub['provider_session_id'] \
+            and not (sub['id_front_url'] and sub['selfie_url']):
         problem = err('The ID photo or the selfie is missing. Reject and ask for them again.',
                       400, 'NO_DOCUMENTS')
     elif decision == 'APPROVED':
@@ -594,19 +620,8 @@ def _decide_kyc(submission_id, decision, notes, reason):
         return problem
 
     if decision == 'APPROVED':
-        cursor.execute("""
-            UPDATE kyc_submissions SET status = 'APPROVED', reviewed_by = %s, review_notes = %s,
-                   reviewed_at = %s, approved_at = %s WHERE id = %s
-        """, (admin_id, notes, now, now, submission_id))
-        # The account shows the name on the ID. A buyer stays a buyer: turning them into a seller
-        # locked them out of the pages where they pay.
-        cursor.execute("""
-            UPDATE users SET verification_status = 'VERIFIED', is_verified = TRUE, full_name = %s,
-                   seller_tier = GREATEST(seller_tier, 1), verified_at = %s, verification_notes = %s
-            WHERE id = %s
-        """, (sub['full_name'], now, notes, sub['seller_id']))
-        if sub['role'] == 'seller':
-            cursor.execute("INSERT IGNORE INTO seller_reputation (seller_id) VALUES (%s)", (sub['seller_id'],))
+        identity.approve(cursor, submission_id, {'id': sub['seller_id'], 'role': sub['role']},
+                         sub['full_name'], admin_id, notes)
     else:
         cursor.execute("""
             UPDATE kyc_submissions SET status = 'REJECTED', reviewed_by = %s, review_notes = %s,
