@@ -9,6 +9,7 @@ const links = [
   { to: "/pricing", label: "Pricing" },
   { to: "/for-buyers", label: "For buyers" },
   { to: "/for-sellers", label: "For sellers" },
+  { to: "/developers", label: "Developers" },
   { to: "/about", label: "About" },
 ] as const;
 
@@ -137,20 +138,20 @@ export function SiteNav() {
                 key={l.to}
                 to={l.to}
                 className={
-                  "relative rounded-full px-3.5 py-2 text-sm font-medium transition-colors " +
+                  "relative whitespace-nowrap rounded-full px-2 min-[1100px]:px-3.5 py-2 text-sm font-medium transition-colors " +
                   (active ? "text-foreground" : "text-muted-foreground hover:text-foreground")
                 }
               >
                 {l.label}
                 {active && (
-                  <span className="absolute inset-x-3.5 -bottom-0.5 h-[2px] rounded-full bg-primary" />
+                  <span className="absolute inset-x-2 min-[1100px]:inset-x-3.5 -bottom-0.5 h-[2px] rounded-full bg-primary" />
                 )}
               </Link>
             );
           })}
         </div>
 
-        <div className="nav-pill hidden items-center gap-4 pl-4 lg:flex">
+        <div className="nav-pill hidden items-center gap-4 whitespace-nowrap pl-4 lg:flex">
           <Link
             to="/auth/login"
             className="text-sm font-medium text-foreground/80 transition-colors hover:text-foreground"
