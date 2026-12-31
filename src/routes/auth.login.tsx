@@ -49,7 +49,14 @@ function Login() {
     // Read the role the server just gave us (state may not have re-rendered yet).
     const role = authService.getStoredSession()?.user.role;
     // Only same-site paths ("/x"), never "//host" or full URLs.
-    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//") && role !== "admin") {
+    // and never back to a sign-in page.
+    if (
+      redirect &&
+      redirect.startsWith("/") &&
+      !redirect.startsWith("//") &&
+      !redirect.startsWith("/auth/") &&
+      role !== "admin"
+    ) {
       router.history.push(redirect);
       return;
     }
@@ -109,7 +116,7 @@ function Login() {
   return (
     <AuthShell title="Welcome back" back="/" photo={photo} photoPosition="60% 30%">
       <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col">
-        {redirect && (
+        {redirect?.startsWith("/app/new-escrow") && (
           <div className="mb-6 rounded-[14px] bg-surface-2 p-4 text-[15px] text-muted-foreground">
             Log in with your <span className="font-semibold text-foreground">Buyer account</span> to
             continue creating the Protected Deal.

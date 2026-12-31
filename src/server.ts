@@ -47,6 +47,12 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      // One address for everyone: the API only accepts sign-ins from the bare domain.
+      const url = new URL(request.url);
+      if (url.hostname === "www.escrowzuno.co.ke") {
+        url.hostname = "escrowzuno.co.ke";
+        return Response.redirect(url.toString(), 308);
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

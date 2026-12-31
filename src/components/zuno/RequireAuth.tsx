@@ -19,7 +19,8 @@ export function RequireAuth({ role, children }: { role?: "buyer" | "seller" | "a
   const wrongRole = Boolean(user && role && user.role !== role && user.role !== "admin");
 
   useEffect(() => {
-    if (isLoading) return;
+    // Already on the way to a sign-in page: running again would make that page the "return to" address.
+    if (isLoading || location.pathname.startsWith("/auth/")) return;
     if (!user) {
       navigate({ to: "/auth/login", search: { redirect: location.pathname } as never, replace: true });
     } else if (!user.phoneVerified) {
