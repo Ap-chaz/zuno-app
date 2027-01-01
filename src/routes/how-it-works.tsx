@@ -18,13 +18,13 @@ import courier from "@/assets/pages/courier.webp";
 export const Route = createFileRoute("/how-it-works")({
   head: () => ({
     meta: [
-      { title: "How ZUNO escrow works — step by step" },
+      { title: "How Zuno Escrow works — step by step" },
       {
         name: "description",
         content:
           "Follow the money through ZUNO: deposit into a segregated vault, seller ships, buyer confirms, funds release. Plus the dispute path.",
       },
-      { property: "og:title", content: "How ZUNO escrow works — step by step" },
+      { property: "og:title", content: "How Zuno Escrow works — step by step" },
       {
         property: "og:description",
         content: "Every state change in a ZUNO deal — what happens to the money, and when.",

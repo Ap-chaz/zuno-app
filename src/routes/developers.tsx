@@ -20,13 +20,13 @@ import { FEE_PERCENT, HALF_FEE_PERCENT, MIN_DEAL_KES, MIN_FEE_KES } from "@/lib/
 export const Route = createFileRoute("/developers")({
   head: () => ({
     meta: [
-      { title: "Developers — add ZUNO to your website" },
+      { title: "Developers — add Zuno Escrow to your website" },
       {
         name: "description",
         content:
           "Add a ZUNO pay button to your online shop. Buyers pay by M-Pesa, we hold the money until the order arrives, then you get paid.",
       },
-      { property: "og:title", content: "Developers — add ZUNO to your website" },
+      { property: "og:title", content: "Developers — add Zuno Escrow to your website" },
       {
         property: "og:description",
         content: "One button on your shop. Buyers pay by M-Pesa and their money is held until the order arrives.",

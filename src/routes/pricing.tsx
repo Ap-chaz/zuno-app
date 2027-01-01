@@ -24,12 +24,12 @@ import {
 export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
-      { title: "Pricing — ZUNO Escrow" },
+      { title: "Pricing — Zuno Escrow" },
       {
         name: "description",
         content: `Simple, flat ${FEE_PERCENT}% escrow fee, split evenly 50/50 between buyer (${HALF_FEE_PERCENT}%) and seller (${HALF_FEE_PERCENT}%). See what the buyer pays and the seller receives on real prices.`,
       },
-      { property: "og:title", content: "Pricing — ZUNO Escrow" },
+      { property: "og:title", content: "Pricing — Zuno Escrow" },
       {
         property: "og:description",
         content: `Flat ${FEE_PERCENT}% fee split 50/50. No subscriptions. No hidden costs.`,

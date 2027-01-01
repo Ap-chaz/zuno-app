@@ -40,7 +40,7 @@ export function CheckoutDemo() {
           }}
         >
           <Dialog.Trigger className="mt-8 inline-flex min-h-[52px] items-center rounded-full bg-primary px-7 py-2 font-semibold text-[var(--room-navy)] transition-opacity hover:opacity-90">
-            Pay safely with ZUNO
+            Pay with ZUNO
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-[90] bg-[rgba(15,20,35,.55)]" />

@@ -15,7 +15,7 @@ import { formatCurrency } from "@/services/transactions.service";
 
 export const Route = createFileRoute("/checkout/$sessionId")({
   head: () => ({
-    meta: [{ title: "Pay safely with ZUNO" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "Pay with ZUNO" }, { name: "robots", content: "noindex" }],
   }),
   validateSearch: (s: Record<string, unknown>): { embed?: 1 } =>
     String(s.embed) === "1" ? { embed: 1 } : {},

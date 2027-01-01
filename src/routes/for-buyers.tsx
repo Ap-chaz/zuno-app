@@ -19,17 +19,17 @@ import soft from "@/assets/pages/soft-handover.webp";
 export const Route = createFileRoute("/for-buyers")({
   head: () => ({
     meta: [
-      { title: "ZUNO for buyers — stop sending money to strangers" },
+      { title: "Zuno Escrow for buyers — stop sending money to strangers" },
       {
         name: "description",
         content:
           "Buy from online sellers you've never met. ZUNO holds your money until the item is in your hands and confirmed working.",
       },
-      { property: "og:title", content: "ZUNO for buyers — stop sending money to strangers" },
+      { property: "og:title", content: "Zuno Escrow for buyers — stop sending money to strangers" },
       {
         property: "og:description",
         content:
-          "Your money sits in a segregated ZUNO Escrow account until you say the deal is done.",
+          "Your money sits in a segregated Zuno Escrow account until you say the deal is done.",
       },
     ],
   }),

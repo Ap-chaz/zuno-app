@@ -6,7 +6,7 @@ const LAST_UPDATED = "August 26, 2026";
 export const Route = createFileRoute("/shipping-policy")({
   head: () => ({
     meta: [
-      { title: "Shipping policy — ZUNO Escrow" },
+      { title: "Shipping policy — Zuno Escrow" },
       {
         name: "description",
         content: "How delivery timelines and shipping responsibilities work on ZUNO.",

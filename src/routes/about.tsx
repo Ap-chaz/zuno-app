@@ -18,14 +18,14 @@ import prince from "@/assets/team/prince.webp";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "About — ZUNO Escrow" },
+      { title: "About — Zuno Escrow" },
       {
         name: "description",
         content:
           "ZUNO holds the money so neither side of a deal has to move first. Here's the story and the mission behind it.",
       },
-      { property: "og:title", content: "About — ZUNO Escrow" },
-      { property: "og:description", content: "The story and mission behind ZUNO Escrow." },
+      { property: "og:title", content: "About — Zuno Escrow" },
+      { property: "og:description", content: "The story and mission behind Zuno Escrow." },
     ],
   }),
   component: About,

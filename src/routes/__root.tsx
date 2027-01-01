@@ -19,6 +19,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { LanguageProvider } from "@/hooks/useLanguage";
 import { isDashboardRoute } from "@/components/zuno/ThemeToggle";
+import { canonicalUrl, SITE_URL } from "@/lib/seo";
 import zunoLogo from "@/assets/zuno-logo-new.png";
 
 // Route prefixes that render their own chrome (PhoneFrame, admin
@@ -40,7 +41,8 @@ function NotFoundComponent() {
         <p className="eyebrow">404 · lost in transit</p>
         <h1 className="text-display-lg mt-4">This page never arrived.</h1>
         <p className="mt-4 text-muted-foreground">
-          The link you followed doesn't map to a route on ZUNO. Head back and we'll get you where you were going.
+          The link you followed doesn't map to a route on ZUNO. Head back and we'll get you where
+          you were going.
         </p>
         <Link
           to="/"
@@ -70,7 +72,10 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
-            onClick={() => { router.invalidate(); reset(); }}
+            onClick={() => {
+              router.invalidate();
+              reset();
+            }}
             className="inline-flex h-11 items-center rounded-[12px] bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:opacity-90"
           >
             Try again
@@ -88,56 +93,60 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { name: "theme-color", content: "#fbfaf9" },
-      { name: "mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { name: "apple-mobile-web-app-title", content: "ZUNO" },
-      { title: "ZUNO Escrow — Hold the money. Not the risk." },
-      {
-        name: "description",
-        content:
-          "Escrow built for the online marketplace economy. ZUNO holds payments in a segregated account until buyer and seller both confirm the deal.",
-      },
-      { property: "og:title", content: "ZUNO Escrow — Hold the money. Not the risk." },
-      {
-        property: "og:description",
-        content:
-          "Pay sellers you've never met — without the leap of faith. ZUNO holds funds until delivery is confirmed.",
-      },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://escrowzuno.co.ke/" },
-      { property: "og:image", content: "https://escrowzuno.co.ke/og-image.png" },
-      { property: "og:image:width", content: "1200" },
-      { property: "og:image:height", content: "630" },
-      { property: "og:image:alt", content: "ZUNO — Hold the money. Not the risk." },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "ZUNO Escrow — Hold the money. Not the risk." },
-      {
-        name: "twitter:description",
-        content:
-          "Pay sellers you've never met — without the leap of faith. ZUNO holds funds until delivery is confirmed.",
-      },
-      { name: "twitter:image", content: "https://escrowzuno.co.ke/og-image.png" },
-    ],
-    links: [
-      { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/manifest.json" },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
-      { rel: "icon", href: "/favicon-32.png", type: "image/png" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&family=JetBrains+Mono:wght@500;600&display=swap",
-      },
-    ],
-  }),
+  head: ({ matches }) => {
+    const url = canonicalUrl(matches[matches.length - 1]?.pathname ?? "/");
+    return {
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+        { name: "theme-color", content: "#fbfaf9" },
+        { name: "mobile-web-app-capable", content: "yes" },
+        { name: "apple-mobile-web-app-capable", content: "yes" },
+        { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+        { name: "apple-mobile-web-app-title", content: "ZUNO" },
+        { title: "Zuno Escrow — Hold the money. Not the risk." },
+        {
+          name: "description",
+          content:
+            "Zuno Escrow holds your M-Pesa payment when you buy online in Kenya. The seller is paid only after your order arrives and you confirm it.",
+        },
+        { property: "og:title", content: "Zuno Escrow — Hold the money. Not the risk." },
+        {
+          property: "og:description",
+          content:
+            "Pay sellers you've never met — without the leap of faith. ZUNO holds funds until delivery is confirmed.",
+        },
+        { property: "og:type", content: "website" },
+        { property: "og:url", content: url ?? `${SITE_URL}/` },
+        { property: "og:image", content: "https://escrowzuno.co.ke/og-image.png" },
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
+        { property: "og:image:alt", content: "ZUNO — Hold the money. Not the risk." },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: "Zuno Escrow — Hold the money. Not the risk." },
+        {
+          name: "twitter:description",
+          content:
+            "Pay sellers you've never met — without the leap of faith. ZUNO holds funds until delivery is confirmed.",
+        },
+        { name: "twitter:image", content: "https://escrowzuno.co.ke/og-image.png" },
+      ],
+      links: [
+        ...(url ? [{ rel: "canonical", href: url }] : []),
+        { rel: "stylesheet", href: appCss },
+        { rel: "manifest", href: "/manifest.json" },
+        { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+        { rel: "icon", href: "/favicon-32.png", type: "image/png" },
+        { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "" },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&family=JetBrains+Mono:wght@500;600&display=swap",
+        },
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

@@ -8,7 +8,7 @@ const LAST_UPDATED = "July 15, 2026";
 export const Route = createFileRoute("/terms")({
   head: () => ({
     meta: [
-      { title: "Terms of service — ZUNO Escrow" },
+      { title: "Terms of service — Zuno Escrow" },
       {
         name: "description",
         content: "The terms under which ZUNO provides escrow services to buyers and sellers.",

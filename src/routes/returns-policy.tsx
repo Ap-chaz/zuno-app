@@ -7,7 +7,7 @@ const LAST_UPDATED = "August 26, 2026";
 export const Route = createFileRoute("/returns-policy")({
   head: () => ({
     meta: [
-      { title: "Returns policy — ZUNO Escrow" },
+      { title: "Returns policy — Zuno Escrow" },
       {
         name: "description",
         content: "How returns and exchanges are handled between buyers and sellers on ZUNO.",

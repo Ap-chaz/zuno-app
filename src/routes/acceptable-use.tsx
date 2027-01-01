@@ -7,7 +7,7 @@ const LAST_UPDATED = "August 26, 2026";
 export const Route = createFileRoute("/acceptable-use")({
   head: () => ({
     meta: [
-      { title: "Acceptable use policy — ZUNO Escrow" },
+      { title: "Acceptable use policy — Zuno Escrow" },
       {
         name: "description",
         content: "Rules for what can and can't be exchanged or done using ZUNO.",

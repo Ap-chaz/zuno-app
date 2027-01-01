@@ -19,7 +19,7 @@ import soft from "@/assets/pages/soft-seller.webp";
 export const Route = createFileRoute("/for-sellers")({
   head: () => ({
     meta: [
-      { title: "ZUNO for sellers — win the buyers who wouldn't have paid you" },
+      { title: "Zuno Escrow for sellers — win the buyers who wouldn't have paid you" },
       {
         name: "description",
         content:
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/for-sellers")({
       },
       {
         property: "og:title",
-        content: "ZUNO for sellers — win the buyers who wouldn't have paid you",
+        content: "Zuno Escrow for sellers — win the buyers who wouldn't have paid you",
       },
       { property: "og:description", content: "You ship, the buyer confirms, ZUNO pays you." },
     ],

@@ -11,7 +11,16 @@ import { HelpCentre } from "@/components/site/page/HelpCentre";
 import { useAuth } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/help")({
-  head: () => ({ meta: [{ title: "Help & Support — ZUNO" }] }),
+  head: () => ({
+    meta: [
+      { title: "Help & Support — Zuno Escrow" },
+      {
+        name: "description",
+        content:
+          "Get help with a Zuno Escrow deal: paying by M-Pesa, sending an order, refunds, disputes and your account. Message our team in Kenya.",
+      },
+    ],
+  }),
   component: HelpRoute,
 });
 

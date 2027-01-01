@@ -3,7 +3,7 @@
  *
  *   <script src="https://escrowzuno.co.ke/sdk/zuno.js" async></script>
  *   <button class="zuno-pay-button" data-public-key="zuno_pk_..." data-amount="2500"
- *           data-item="Leather bag">Pay safely with ZUNO</button>
+ *           data-item="Leather bag">Pay with ZUNO</button>
  *
  * or: Zuno.checkout({ publicKey, amount, item, ref, onComplete, onClose })
  *
@@ -145,7 +145,7 @@
     if (button.hasAttribute("data-zuno-ready")) return;
     button.setAttribute("data-zuno-ready", "");
     if (button.tagName === "BUTTON" && !button.hasAttribute("type")) button.type = "button";
-    if (!button.textContent.trim()) button.textContent = "Pay safely with ZUNO";
+    if (!button.textContent.trim()) button.textContent = "Pay with ZUNO";
     if (!button.hasAttribute("data-unstyled")) {
       button.style.cssText =
         "display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;" +

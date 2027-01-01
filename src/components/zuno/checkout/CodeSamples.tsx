@@ -42,7 +42,7 @@ function samples(pk: string) {
         data-amount="2500"
         data-item="Leather bag"
         data-ref="ORDER-1001">
-  Pay safely with ZUNO
+  Pay with ZUNO
 </button>`,
     },
     JavaScript: {

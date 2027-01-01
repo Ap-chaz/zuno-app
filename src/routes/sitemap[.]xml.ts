@@ -1,39 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-
-const BASE_URL = "https://escrowzuno.co.ke";
-
-interface SitemapEntry {
-  path: string;
-  changefreq?: "weekly" | "monthly" | "yearly";
-  priority?: string;
-}
+import { PUBLIC_PAGES, SITE_URL } from "@/lib/seo";
 
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
       GET: async () => {
-        const entries: SitemapEntry[] = [
-          { path: "/", changefreq: "weekly", priority: "1.0" },
-          { path: "/how-it-works", changefreq: "monthly", priority: "0.9" },
-          { path: "/security", changefreq: "monthly", priority: "0.8" },
-          { path: "/pricing", changefreq: "monthly", priority: "0.8" },
-          { path: "/for-buyers", changefreq: "monthly", priority: "0.8" },
-          { path: "/for-sellers", changefreq: "monthly", priority: "0.8" },
-          { path: "/developers", changefreq: "monthly", priority: "0.7" },
-          { path: "/about", changefreq: "monthly", priority: "0.6" },
-        ];
-
-        const urls = entries.map((e) =>
+        const urls = PUBLIC_PAGES.map((p) =>
           [
             "  <url>",
-            `    <loc>${BASE_URL}${e.path}</loc>`,
-            e.changefreq ? `    <changefreq>${e.changefreq}</changefreq>` : null,
-            e.priority ? `    <priority>${e.priority}</priority>` : null,
+            `    <loc>${SITE_URL}${p.path}</loc>`,
+            `    <priority>${p.priority}</priority>`,
             "  </url>",
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          ].join("\n"),
         );
 
         const xml = [

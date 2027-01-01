@@ -7,7 +7,7 @@ const LAST_UPDATED = "July 15, 2026";
 export const Route = createFileRoute("/dispute-policy")({
   head: () => ({
     meta: [
-      { title: "Dispute policy — ZUNO Escrow" },
+      { title: "Dispute policy — Zuno Escrow" },
       {
         name: "description",
         content: "How ZUNO handles disagreements between buyers and sellers on the platform.",

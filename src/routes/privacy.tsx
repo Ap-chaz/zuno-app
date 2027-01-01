@@ -7,7 +7,7 @@ const LAST_UPDATED = "December 31, 2026";
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy — ZUNO Escrow" },
+      { title: "Privacy — Zuno Escrow" },
       {
         name: "description",
         content: "How ZUNO collects, stores and handles your personal information.",

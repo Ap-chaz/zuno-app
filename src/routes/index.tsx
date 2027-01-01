@@ -14,6 +14,7 @@ import { WaitlistForm } from "@/components/site/home/WaitlistForm";
 import { HomeB } from "@/components/site/home-b/HomeB";
 import { HomeC } from "@/components/site/home-c/HomeC";
 import { LookSwitcher, type Look } from "@/components/site/LookSwitcher";
+import { siteFacts } from "@/lib/seo";
 import handoverPhoto from "@/assets/for-buyers-slide-2.jpg";
 
 export const Route = createFileRoute("/")({
@@ -23,18 +24,19 @@ export const Route = createFileRoute("/")({
     s.look === "a" || s.look === "b" || s.look === "c" ? { look: s.look } : {},
   head: () => ({
     meta: [
-      { title: "ZUNO Escrow — Hold the money. Not the risk." },
+      { title: "Zuno Escrow — Hold the money. Not the risk." },
       {
         name: "description",
         content:
-          "ZUNO is a neutral escrow account for online marketplace deals. Funds stay in a segregated vault until buyer and seller both confirm.",
+          "Zuno Escrow holds your M-Pesa payment when you buy online in Kenya. The seller is paid only after your order arrives and you confirm it.",
       },
-      { property: "og:title", content: "ZUNO Escrow — Hold the money. Not the risk." },
+      { property: "og:title", content: "Zuno Escrow — Hold the money. Not the risk." },
       {
         property: "og:description",
         content: "Pay sellers you've never met — without the leap of faith.",
       },
     ],
+    scripts: [{ type: "application/ld+json", children: siteFacts }],
   }),
   component: HomeSwitch,
 });
@@ -345,8 +347,8 @@ function ChapterVault() {
           </h2>
           <p className="mt-5 max-w-[56ch] text-body-lg text-muted-foreground">
             ZUNO sits between buyer and seller as the temporary custodian of the funds. Each side
-            can see exactly where the money is, at every moment. The {FEE_PERCENT}% fee is split between
-            buyer and seller.
+            can see exactly where the money is, at every moment. The {FEE_PERCENT}% fee is split
+            between buyer and seller.
           </p>
         </Reveal>
 

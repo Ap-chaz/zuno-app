@@ -147,7 +147,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="mt-14 flex flex-col items-start justify-between gap-3 border-t border-border/50 pt-6 text-xs text-muted-foreground md:flex-row md:items-center">
-          <p>© {new Date().getFullYear()} ZUNO Escrow. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Zuno Escrow. All rights reserved.</p>
           <p className="text-xs">Built in Kenya, for deals that start online</p>
         </div>
       </div>

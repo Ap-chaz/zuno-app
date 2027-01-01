@@ -16,13 +16,13 @@ import { kes } from "@/components/site/page/kes";
 export const Route = createFileRoute("/security")({
   head: () => ({
     meta: [
-      { title: "Security & compliance — ZUNO Escrow" },
+      { title: "Security & compliance — Zuno Escrow" },
       {
         name: "description",
         content:
           "How ZUNO handles funds, data and disputes: segregated trust account, TLS, encrypted-at-rest PII, and a written dispute policy.",
       },
-      { property: "og:title", content: "Security & compliance — ZUNO Escrow" },
+      { property: "og:title", content: "Security & compliance — Zuno Escrow" },
       {
         property: "og:description",
         content:
