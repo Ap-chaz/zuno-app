@@ -178,14 +178,20 @@ def send_item_shipped_notification(buyer_phone, item_name, tracking, transaction
     return send_sms(buyer_phone, message)
 
 
-def send_delivery_confirmed_notification(seller_phone, item_name, amount):
+# Payouts leave within minutes, unless the buyer's payment has not cleared at IntaSend yet.
+PAYOUT_TIMING = "shortly, or within 24 hours if the payment is still clearing"
+
+
+def send_payout_queued_notification(seller_phone, item_name, amount, confirmed=True):
     """
-    Notifies seller that buyer confirmed delivery and funds are releasing.
+    Tells the seller the money is theirs and when to expect it. It is not sent yet: that is
+    send_funds_released_notification. confirmed=False: the buyer stayed silent until time ran out.
     """
+    why = "Buyer confirmed delivery of" if confirmed else "The checking time has ended for"
     message = (
-        f"Zuno: Great news! Buyer confirmed delivery of '{item_name}'. "
-        f"Ksh {amount:,.0f} is being released to your M-Pesa. "
-        f"Thank you for using Zuno!"
+        f"Zuno: {why} '{item_name}'. "
+        f"Your payout of Ksh {amount:,.0f} is queued and will be sent to your M-Pesa "
+        f"{PAYOUT_TIMING}."
     )
     return send_sms(seller_phone, message)
 

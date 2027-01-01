@@ -8,10 +8,38 @@ from datetime import datetime
 
 from app import mysql
 from app.services.notify import notify_admins, notify_phone
-from app.services.sms import send_funds_released_notification, send_refund_notification
+from app.services.email import send_payout_email
+from app.services.sms import (
+    PAYOUT_TIMING, send_funds_released_notification, send_payout_queued_notification,
+    send_refund_notification
+)
 from app.utils.helpers import log_security_event, log_transaction_action
 
 SELLER_TYPES = ('SELLER_RELEASE', 'SPLIT_SELLER')
+
+
+def _email_seller(phone, title, body):
+    """Best effort: an email must never get in the way of a payout."""
+    try:
+        cursor = mysql.connection.cursor()
+        cursor.execute("SELECT full_name, email FROM users WHERE phone_number = %s AND is_active = 1 "
+                       "AND email_verified = 1 LIMIT 1", (phone,))
+        seller = cursor.fetchone()
+        cursor.close()
+        if seller and seller['email']:
+            send_payout_email(seller['email'], seller['full_name'], title, body)
+    except Exception as e:
+        print(f"[PAYOUT EMAIL] not sent: {e}")
+
+
+def tell_seller_payout_queued(phone, item_name, amount, transaction_id, confirmed=True):
+    """The deal is done and the money is theirs, but it has not left yet. Say when to expect it."""
+    send_payout_queued_notification(phone, item_name, amount, confirmed)
+    title = 'Buyer confirmed delivery' if confirmed else 'Your payout is queued'
+    body = (f"Your payout of Ksh {int(amount):,} for '{item_name}' is queued and will be sent to your "
+            f"M-Pesa {PAYOUT_TIMING}.")
+    notify_phone(phone, title, body, 'transaction', f'payout:{transaction_id}')
+    _email_seller(phone, title, body)
 
 
 def complete_payout(payout, receipt, source, statuses=('PENDING', 'PROCESSING', 'NEEDS_REVIEW', 'FAILED')):
@@ -39,6 +67,9 @@ def complete_payout(payout, receipt, source, statuses=('PENDING', 'PROCESSING', 
         send_funds_released_notification(payout['mpesa_number'], payout['amount'], receipt)
         notify_phone(payout['mpesa_number'], 'Money sent to your M-Pesa',
                      f"Ksh {int(payout['amount']):,} was paid out. Ref {receipt}.", 'transaction', related)
+        _email_seller(payout['mpesa_number'], 'Money sent to your M-Pesa',
+                      f"Ksh {int(payout['amount']):,} for deal {payout['transaction_id']} was sent to your "
+                      f"M-Pesa. Reference: {receipt}.")
     else:
         send_refund_notification(payout['mpesa_number'], payout['amount'], 'your order')
         notify_phone(payout['mpesa_number'], 'Refund sent',

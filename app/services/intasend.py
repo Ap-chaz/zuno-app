@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 import requests
 
@@ -136,11 +137,21 @@ def _never_connected(exc):
     return isinstance(reason, (NewConnectionError, ConnectTimeoutError))
 
 
+def _error_text(data, fallback):
+    """The reason in IntaSend's answer. Its errors are sometimes text and sometimes {code, detail}."""
+    errors = data.get("errors")
+    first = errors[0] if isinstance(errors, list) and errors else None
+    if isinstance(first, dict):
+        first = first.get("detail") or first.get("message")
+    return str(data.get("detail") or data.get("message") or first or fallback)
+
+
 def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idempotency_key=None, recipient_name="Zuno Seller"):
     """
     Sends an M-Pesa B2C payout via IntaSend Send Money API.
     Returns dict matching scheduler.py expectations:
-      {success, conversation_id, originator_conversation_id, message, retryable, uncertain}
+      {success, conversation_id, originator_conversation_id, message, retryable, uncertain,
+       insufficient_balance}
     """
     secret = get_intasend_secret()
     if not secret:
@@ -214,18 +225,23 @@ def send_b2c_payment(phone_number, amount_kes, transaction_id, remarks="", idemp
                 "message": "Payout accepted by IntaSend.",
                 "raw": data,
             }
-        err_msg = (
-            data.get("detail")
-            or data.get("message")
-            or (data.get("errors")[0] if isinstance(data.get("errors"), list) and data.get("errors") else None)
-            or f"IntaSend payout failed (HTTP {resp.status_code})"
-        )
+        err_msg = _error_text(data, f"IntaSend payout failed (HTTP {resp.status_code})")
+        # Buyers' payments take a while to clear into the balance we pay out from. IntaSend refused
+        # this one, so nothing was sent and the same payout can safely be tried again later.
+        if resp.status_code == 400 and "insufficient balance" in json.dumps(data).lower():
+            return {
+                "success": False,
+                "message": err_msg,
+                "retryable": True,
+                "insufficient_balance": True,
+                "uncertain": False,
+            }
         # A 4xx means IntaSend refused it, so nothing was sent. Anything else (a server error, or
         # an "ok" without a tracking id) could have been sent, so it is never retried by itself.
         refused = 400 <= resp.status_code < 500 and resp.status_code not in (408, 409)
         return {
             "success": False,
-            "message": str(err_msg),
+            "message": err_msg,
             "retryable": False,
             "uncertain": not refused,
         }

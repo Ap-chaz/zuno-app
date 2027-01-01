@@ -242,6 +242,15 @@ def send_guest_email(email, name, title, body, link):
         _text(name, body, link, warning))
 
 
+def send_payout_email(email, name, title, body):
+    """To the seller: their payout is queued, or it has been sent."""
+    link = f"{_site()}/seller/transactions"
+    return _send(
+        email, name, title,
+        _page(title, body, _p(escape(_hello(name))) + _p(escape(body)) + _button('See my payouts', link)),
+        _text(name, body, link))
+
+
 def send_security_email(email, name, title, body):
     """Something about how this account is protected has changed."""
     when = (datetime.now() + timedelta(hours=3)).strftime('%d %b %Y, %H:%M').lstrip('0') + ' Nairobi time'

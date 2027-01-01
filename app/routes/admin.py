@@ -22,7 +22,7 @@ from app.utils.validators import validate_required_fields
 from app.utils.errors import err
 from app.services import identity
 from app.services.notify import notify_phone
-from app.services.sms import send_sms
+from app.services.sms import PAYOUT_TIMING, send_sms
 from app.services.escrow import settle_transaction, RELEASE, REFUND, SPLIT
 from app.services.intasend import is_intasend_configured
 from app.services.payouts import complete_payout, refresh_from_intasend
@@ -253,7 +253,7 @@ def resolve_dispute(dispute_id):
     elif resolution == 'RELEASE_TO_SELLER':
         amt = sum(p['amount'] for p in result.payouts)
         _tell(dispute['seller_phone'], f"Zuno: Your dispute for '{item}' was resolved in your "
-                 f"favor. Ksh {amt:,} is being sent to your M-Pesa.")
+                 f"favor. Your payout of Ksh {amt:,} is queued and will be sent to your M-Pesa {PAYOUT_TIMING}.")
         _tell(dispute['buyer_phone'], f"Zuno: The dispute for '{item}' was decided in the "
                  f"seller's favor. No refund will be issued.")
     else:
@@ -769,7 +769,8 @@ def list_payouts():
 @require_admin
 def retry_payout(payout_id):
     """
-    Re-queue a FAILED or NEEDS_REVIEW payout. For NEEDS_REVIEW the admin must
+    Re-queue a FAILED or NEEDS_REVIEW payout, or stop waiting for the IntaSend balance and
+    try now. For NEEDS_REVIEW the admin must
     first confirm in the M-Pesa portal that the money did NOT go out:
     body { "confirmed_not_paid": true }.
     """
@@ -780,6 +781,14 @@ def retry_payout(payout_id):
     cursor.close()
     if not row:
         return err('Payout not found', 404, 'NOT_FOUND')
+    if row['status'] == 'PENDING' and row['balance_wait_since']:
+        # Already queued: only skip the rest of the wait. The 48 hours keep counting.
+        cursor = mysql.connection.cursor()
+        cursor.execute("UPDATE payouts SET next_retry_at = NULL WHERE id = %s AND status = 'PENDING'",
+                       (payout_id,))
+        mysql.connection.commit()
+        cursor.close()
+        return jsonify({'message': 'Payout will be tried again now.', 'payout_id': payout_id}), 200
     if row['status'] not in ('FAILED', 'NEEDS_REVIEW'):
         return err(f"Payout is {row['status']}; only FAILED or NEEDS_REVIEW can be retried.",
                    400, 'BAD_STATE')
@@ -797,7 +806,8 @@ def retry_payout(payout_id):
     cursor = mysql.connection.cursor()
     cursor.execute("""
         UPDATE payouts SET status = 'PENDING', failure_reason = NULL,
-               originator_conversation_id = NULL, conversation_id = NULL
+               originator_conversation_id = NULL, conversation_id = NULL,
+               next_retry_at = NULL, balance_wait_since = NULL
         WHERE id = %s AND status IN ('FAILED','NEEDS_REVIEW')
     """, (payout_id,))
     changed = cursor.rowcount == 1
@@ -809,6 +819,35 @@ def retry_payout(payout_id):
                            performed_by=f"ADMIN:{get_jwt_identity()}", old_value=row['status'],
                            new_value='PENDING', details=f"{row['payout_type']} Ksh {int(row['amount']):,}")
     return jsonify({'message': 'Payout re-queued.', 'payout_id': payout_id}), 200
+
+
+@admin_bp.route('/payouts/<int:payout_id>/hold', methods=['POST'])
+@jwt_required()
+@require_admin
+def hold_payout(payout_id):
+    """
+    Stop a payout that is waiting for the IntaSend balance, BEFORE paying it by hand. Otherwise
+    the worker could send it while the admin is sending it too.
+    """
+    cursor = mysql.connection.cursor()
+    cursor.execute("""
+        UPDATE payouts SET status = 'NEEDS_REVIEW', next_retry_at = NULL, balance_wait_since = NULL,
+               failure_reason = 'Stopped by an admin. ZUNO will not send this by itself.'
+        WHERE id = %s AND status = 'PENDING' AND balance_wait_since IS NOT NULL
+    """, (payout_id,))
+    changed = cursor.rowcount == 1
+    mysql.connection.commit()
+    cursor.execute("SELECT transaction_id FROM payouts WHERE id = %s", (payout_id,))
+    row = cursor.fetchone()
+    cursor.close()
+    if not row:
+        return err('Payout not found', 404, 'NOT_FOUND')
+    if not changed:
+        return err('This payout is no longer waiting. Refresh the page before you pay anything.',
+                   409, 'CONFLICT')
+    log_transaction_action(row['transaction_id'], action='PAYOUT_HELD',
+                           performed_by=f"ADMIN:{get_jwt_identity()}", new_value='NEEDS_REVIEW')
+    return jsonify({'message': 'Stopped. ZUNO will not send this by itself.', 'payout_id': payout_id}), 200
 
 
 @admin_bp.route('/payouts/<int:payout_id>/mark-paid', methods=['POST'])

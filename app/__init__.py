@@ -83,6 +83,7 @@ def _add_missing_columns(cur):
     for table, columns in (
             ('users', (('totp_secret', 'VARCHAR(255) NULL'), ('totp_enabled_at', 'DATETIME NULL'),
                        ('totp_last_step', 'BIGINT NULL'), ('totp_backup_codes', 'TEXT NULL'))),
+            ('payouts', (('next_retry_at', 'DATETIME NULL'), ('balance_wait_since', 'DATETIME NULL'))),
             ('kyc_submissions', (('provider_session_id', 'VARCHAR(64) NULL'), ('check_notes', 'TEXT NULL')))):
         cur.execute("SELECT column_name FROM information_schema.columns "
                     "WHERE table_schema = DATABASE() AND table_name = %s", (table,))

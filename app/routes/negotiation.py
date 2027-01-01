@@ -28,7 +28,7 @@ from app import mysql
 from app.routes.disputes import load_dispute_for_party
 from app.services.escrow import settle_transaction, SPLIT
 from app.services.notify import notify_phone
-from app.services.sms import send_sms
+from app.services.sms import PAYOUT_TIMING, send_sms
 from app.utils.auth import current_user
 from app.utils.errors import err
 from app.utils.helpers import MIN_PAYOUT_KES
@@ -362,8 +362,8 @@ def respond_to_offer(dispute_id, offer_id):
     cursor.close()
     if seller and seller_gets > 0:
         send_sms(seller['phone_number'],
-                 f"Zuno: Dispute #{dispute_id} settled. You will receive Ksh {seller_gets:,} "
-                 f"on M-Pesa shortly.")
+                 f"Zuno: Dispute #{dispute_id} settled. Your payout of Ksh {seller_gets:,} is queued "
+                 f"and will be sent to your M-Pesa {PAYOUT_TIMING}.")
 
     return jsonify({
         'message': 'Settlement accepted. Dispute resolved and payouts queued.',

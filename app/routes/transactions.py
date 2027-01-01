@@ -48,13 +48,13 @@ from app.utils.errors import err
 from app.services.escrow import settle_transaction, RELEASE
 from app.services.funding import check_gateway
 from app.services.notify import notify_phone
+from app.services.payouts import tell_seller_payout_queued
 from app.services.webhooks import email_guest, emit, is_guest
 from app.services.trust_score import update_reputation_metrics
 from app.services.sms import (
     send_sms,
     send_deal_funded_notification,
-    send_item_shipped_notification,
-    send_delivery_confirmed_notification
+    send_item_shipped_notification
 )
 from datetime import datetime, timedelta
 import os
@@ -696,11 +696,8 @@ def release_deal(txn, actor):
     seller = cursor.fetchone()
     cursor.close()
     if seller and not txn['is_test']:
-        send_delivery_confirmed_notification(
-            seller['phone_number'], txn['item_name'], txn['seller_receives'])
-        notify_phone(seller['phone_number'], 'Buyer approved the item',
-                     f"Ksh {int(txn['seller_receives']):,} is being released to your M-Pesa.",
-                     'transaction', f'payout:{transaction_id}')
+        tell_seller_payout_queued(
+            seller['phone_number'], txn['item_name'], txn['seller_receives'], transaction_id)
 
     return jsonify({
         'message': 'Transaction approved. Funds are being released to the seller.',

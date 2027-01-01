@@ -30,6 +30,12 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 
 MAX_PAYOUT_ATTEMPTS = 3
 
+# IntaSend's balance is too low because buyers' payments have not cleared yet: keep trying this
+# often, for this long, before a person has to look at it.
+BALANCE_RETRY_MINUTES = 15
+BALANCE_WAIT_HOURS = 48
+BALANCE_WAIT_REASON = 'Waiting for IntaSend balance to clear'
+
 # Shipped, but the buyer never tapped "received": after this many days we start the
 # inspection window for them. 0 turns this off.
 AUTO_INSPECT_AFTER_SHIP_DAYS = int(os.getenv('AUTO_INSPECT_AFTER_SHIP_DAYS', 7))
@@ -63,6 +69,7 @@ def auto_complete_expired_inspections(app):
     with app.app_context():
         from app import mysql
         from app.services.escrow import settle_transaction, RELEASE
+        from app.services.payouts import tell_seller_payout_queued
         from app.services.sms import send_sms
 
         with job_lock('auto_complete') as got:
@@ -90,10 +97,8 @@ def auto_complete_expired_inspections(app):
                 send_sms(txn['buyer_phone'],
                          f"Zuno: Your inspection window for '{txn['item_name']}' has ended. "
                          f"Funds were released to the seller. Transaction ID: {txn['id']}")
-                send_sms(txn['seller_phone'],
-                         f"Zuno: Inspection window ended for '{txn['item_name']}'. "
-                         f"Ksh {int(txn['seller_receives']):,} is being sent to your M-Pesa. "
-                         f"Transaction ID: {txn['id']}")
+                tell_seller_payout_queued(txn['seller_phone'], txn['item_name'], txn['seller_receives'],
+                                          txn['id'], confirmed=False)
                 print(f"[SCHEDULER] Auto-completed {txn['id']}")
 
 
@@ -207,10 +212,41 @@ def expire_old_contracts(app):
 
 # ── 3. Send queued payouts ────────────────────────────────────
 
+def _wait_for_balance(cursor, payout, message):
+    """
+    IntaSend refused the payout because our balance is too low, so nothing was sent. It stays
+    PENDING and does not use up an attempt. After BALANCE_WAIT_HOURS an admin takes over.
+    """
+    from app.services.notify import notify_admins
+    from app.services.payouts import payout_problem
+    now = datetime.now()
+    since = payout['balance_wait_since'] or now
+    if now - since >= timedelta(hours=BALANCE_WAIT_HOURS):
+        reason = (f"IntaSend balance was still too low after {BALANCE_WAIT_HOURS} hours. "
+                  f"Check the IntaSend wallet, then try again. ({message})")[:500]
+        cursor.execute(
+            "UPDATE payouts SET status = 'FAILED', failure_reason = %s, balance_wait_since = NULL "
+            "WHERE id = %s AND status = 'PROCESSING'", (reason, payout['id']))
+        payout_problem(payout, 'PAYOUT_FAILED', reason, 'WORKER')
+        print(f"[PAYOUT FAILED] #{payout['id']}: {reason}")
+        return
+    cursor.execute("""
+        UPDATE payouts SET status = 'PENDING', failure_reason = %s, attempts = attempts - 1,
+               balance_wait_since = %s, next_retry_at = %s
+        WHERE id = %s AND status = 'PROCESSING'
+    """, (BALANCE_WAIT_REASON, since, now + timedelta(minutes=BALANCE_RETRY_MINUTES), payout['id']))
+    if not payout['balance_wait_since']:    # say it once, not every 15 minutes
+        notify_admins('A payout is waiting for the IntaSend balance',
+                      f"Ksh {int(payout['amount']):,} for deal {payout['transaction_id']}. ZUNO tries again "
+                      f"every {BALANCE_RETRY_MINUTES} minutes for up to {BALANCE_WAIT_HOURS} hours.",
+                      payout['transaction_id'])
+    print(f"[PAYOUT] #{payout['id']} waiting for IntaSend balance: {message}")
+
+
 def process_pending_payouts(app):
     """
-    Claims each PENDING payout atomically (PENDING -> PROCESSING with a fresh
-    OriginatorConversationID) and sends it to the phone stored ON THE PAYOUT ROW
+    Claims each PENDING payout atomically (PENDING -> PROCESSING), saves a fresh
+    OriginatorConversationID and sends it to the phone stored ON THE PAYOUT ROW
     (seller for releases, buyer for refunds).
     """
     with app.app_context():
@@ -238,16 +274,20 @@ def process_pending_payouts(app):
                         print(f"[PAYOUT] #{payout['id']} confirmed {state}")
                 mysql.connection.commit()
 
-            # Recover payouts that crashed before contacting any gateway (conversation_id IS NULL)
+            # Recover payouts that crashed before contacting any gateway. The originator id is saved
+            # right before we contact one, so a row that has it MAY have been paid: never resend it.
+            # flag_stuck_payouts hands those to an admin.
             cursor.execute("""
                 UPDATE payouts SET status = 'PENDING'
                 WHERE status = 'PROCESSING' AND conversation_id IS NULL
-                  AND processing_started_at < %s
+                  AND originator_conversation_id IS NULL AND processing_started_at < %s
             """, (datetime.now() - timedelta(minutes=1),))
             mysql.connection.commit()
 
             cursor.execute(
-                "SELECT id FROM payouts WHERE status = 'PENDING' ORDER BY id LIMIT 20")
+                "SELECT id FROM payouts WHERE status = 'PENDING' "
+                "AND (next_retry_at IS NULL OR next_retry_at <= %s) ORDER BY id LIMIT 20",
+                (datetime.now(),))
             ids = [r['id'] for r in cursor.fetchall()]
             mysql.connection.commit()
 
@@ -258,10 +298,11 @@ def process_pending_payouts(app):
                         status = 'PROCESSING',
                         attempts = attempts + 1,
                         processing_started_at = %s,
-                        originator_conversation_id = %s,
-                        conversation_id = NULL
+                        originator_conversation_id = NULL,
+                        conversation_id = NULL,
+                        next_retry_at = NULL
                     WHERE id = %s AND status = 'PENDING'
-                """, (datetime.now(), originator_id, payout_id))
+                """, (datetime.now(), payout_id))
                 claimed = cursor.rowcount == 1
                 mysql.connection.commit()
                 if not claimed:
@@ -290,6 +331,14 @@ def process_pending_payouts(app):
                     remarks = f"Zuno: {buyer_name}"[:28]
                     recipient_name = seller_name
 
+                # From here on the money may leave, so this must be saved first (see the recovery above)
+                cursor.execute("UPDATE payouts SET originator_conversation_id = %s "
+                               "WHERE id = %s AND status = 'PROCESSING'", (originator_id, payout_id))
+                safe_to_send = cursor.rowcount == 1
+                mysql.connection.commit()
+                if not safe_to_send:
+                    continue
+
                 if is_intasend_configured():
                     result = intasend_b2c(
                         phone_number=payout['mpesa_number'],
@@ -315,6 +364,8 @@ def process_pending_payouts(app):
                           result.get('originator_conversation_id'), payout_id))
                     print(f"[PAYOUT] #{payout_id} accepted by M-Pesa "
                           f"({payout['payout_type']} Ksh {int(payout['amount']):,})")
+                elif result.get('insufficient_balance'):
+                    _wait_for_balance(cursor, payout, result['message'])
                 elif result.get('retryable') and payout['attempts'] < MAX_PAYOUT_ATTEMPTS:
                     cursor.execute(
                         "UPDATE payouts SET status = 'PENDING', failure_reason = %s WHERE id = %s",

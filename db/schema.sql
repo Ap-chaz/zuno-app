@@ -226,6 +226,8 @@ CREATE TABLE IF NOT EXISTS payouts (
   attempts INT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   processing_started_at DATETIME NULL,
+  next_retry_at DATETIME NULL,             -- PENDING: not before this time (NULL = as soon as possible)
+  balance_wait_since DATETIME NULL,        -- first time IntaSend said our balance was too low
   completed_at DATETIME NULL,
   UNIQUE KEY uq_payout_txn_type (transaction_id, payout_type),
   KEY ix_payout_status (status),
