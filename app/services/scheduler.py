@@ -238,6 +238,14 @@ def process_pending_payouts(app):
                         print(f"[PAYOUT] #{payout['id']} confirmed {state}")
                 mysql.connection.commit()
 
+            # Recover payouts that crashed before contacting any gateway (conversation_id IS NULL)
+            cursor.execute("""
+                UPDATE payouts SET status = 'PENDING'
+                WHERE status = 'PROCESSING' AND conversation_id IS NULL
+                  AND processing_started_at < %s
+            """, (datetime.now() - timedelta(minutes=1),))
+            mysql.connection.commit()
+
             cursor.execute(
                 "SELECT id FROM payouts WHERE status = 'PENDING' ORDER BY id LIMIT 20")
             ids = [r['id'] for r in cursor.fetchall()]
@@ -262,9 +270,11 @@ def process_pending_payouts(app):
                 cursor.execute("SELECT * FROM payouts WHERE id = %s", (payout_id,))
                 payout = cursor.fetchone()
                 cursor.execute("""
-                    SELECT t.item_name, b.full_name AS buyer_name, s.full_name AS seller_name
+                    SELECT t.item_name,
+                           COALESCE(NULLIF(t.buyer_name, ''), b.full_name) AS buyer_name,
+                           s.full_name AS seller_name
                     FROM transactions t
-                    LEFT JOIN users b ON b.id = t.buyer_id
+                    LEFT JOIN users b ON b.id = t.buyer_user_id
                     LEFT JOIN users s ON s.id = t.seller_id
                     WHERE t.id = %s
                 """, (payout['transaction_id'],))
