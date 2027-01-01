@@ -7,7 +7,12 @@ import { AdminGate } from "@/components/zuno/AdminGate";
 import { AdminPage, AskDialog, type Ask } from "@/components/zuno/dash/admin";
 import { goldPill, softPill } from "@/components/zuno/dash/parts";
 import { Circle, Heading, Pills } from "@/components/zuno/dash/ui";
-import { useAdminPayouts, useMarkPayoutPaid, useRetryPayout } from "@/hooks/queries/useAdmin";
+import {
+  useAdminPayouts,
+  useHoldPayout,
+  useMarkPayoutPaid,
+  useRetryPayout,
+} from "@/hooks/queries/useAdmin";
 import { errorMessage } from "@/lib/api/client";
 import type { AdminPayout } from "@/services/admin.service";
 import { formatCurrency } from "@/services/transactions.service";
@@ -37,13 +42,26 @@ const STATUS: Record<AdminPayout["status"], string> = {
 const TABS = ["In progress", "Paid"] as const;
 const isStuck = (p: AdminPayout) => p.status === "FAILED" || p.status === "NEEDS_REVIEW";
 
+const clock = (iso: string) =>
+  new Date(iso).toLocaleString("en-KE", {
+    timeZone: "Africa/Nairobi",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+const waitingWords = (p: AdminPayout) =>
+  `Waiting since ${clock(p.waitingSince!)}, ` +
+  (p.nextTryAt ? `next try ${clock(p.nextTryAt)}` : "trying again in a moment");
+
 function AdminPayouts() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("In progress");
   const { data, isLoading, isError, refetch } = useAdminPayouts(
     tab === "Paid" ? "COMPLETED" : undefined,
   );
   const stuck = data?.filter(isStuck) ?? [];
-  const rest = data?.filter((p) => !isStuck(p)) ?? [];
+  const waiting = data?.filter((p) => p.waitingSince) ?? [];
+  const rest = data?.filter((p) => !isStuck(p) && !p.waitingSince) ?? [];
   return (
     <AdminPage
       title="Payouts"
@@ -72,13 +90,27 @@ function AdminPayouts() {
                 </ul>
               </>
             )}
+            {waiting.length > 0 && (
+              <>
+                <Heading first={stuck.length === 0}>Waiting for IntaSend</Heading>
+                <p className="mt-1 text-[14px] leading-snug text-muted-foreground">
+                  The IntaSend balance is too low because buyers' payments are still clearing. ZUNO
+                  tries again every 15 minutes, for up to 48 hours.
+                </p>
+                <ul className="mt-3 divide-y divide-border rounded-[16px] border border-border">
+                  {waiting.map((p) => (
+                    <Row key={p.id} p={p} />
+                  ))}
+                </ul>
+              </>
+            )}
             {rest.length > 0 && (
               <>
-                {stuck.length > 0 && <Heading>On the way</Heading>}
+                {stuck.length + waiting.length > 0 && <Heading>On the way</Heading>}
                 <ul
                   className={
                     "divide-y divide-border rounded-[16px] border border-border " +
-                    (stuck.length > 0 ? "mt-3" : "")
+                    (stuck.length + waiting.length > 0 ? "mt-3" : "")
                   }
                 >
                   {rest.map((p) => (
@@ -97,10 +129,12 @@ function AdminPayouts() {
 function Row({ p }: { p: AdminPayout }) {
   const retry = useRetryPayout();
   const markPaid = useMarkPayoutPaid();
+  const hold = useHoldPayout();
   const [ask, setAsk] = useState<Ask | null>(null);
-  const busy = retry.isPending || markPaid.isPending;
+  const busy = retry.isPending || markPaid.isPending || hold.isPending;
   const unsure = p.status === "NEEDS_REVIEW";
   const stuck = isStuck(p);
+  const waiting = !!p.waitingSince;
 
   const send = () =>
     retry.mutate(
@@ -142,6 +176,19 @@ function Row({ p }: { p: AdminPayout }) {
         ),
     });
 
+  // ZUNO is still trying this one, so it has to stop before anyone pays by hand.
+  const payMyself = () =>
+    setAsk({
+      title: "Pay this one yourself?",
+      text: `ZUNO will stop trying to send ${formatCurrency(p.amount)} to ${p.phone}, so they can't be paid twice. Send the money after this, then tap "I paid it myself".`,
+      confirm: "Stop, I'll pay it",
+      run: () =>
+        hold.mutate(p.id, {
+          onSuccess: () => toast.success("Stopped. You can pay it yourself now."),
+          onError: (e) => toast.error(errorMessage(e)),
+        }),
+    });
+
   return (
     <li className="p-4 sm:px-6">
       <div className="flex items-start gap-3.5 sm:gap-4">
@@ -155,26 +202,35 @@ function Row({ p }: { p: AdminPayout }) {
             <p className="text-[15px] font-semibold tabular-nums">{formatCurrency(p.amount)}</p>
           </div>
           <p className="text-[13px] leading-snug text-muted-foreground">
-            {STATUS[p.status]}
+            {waiting ? waitingWords(p) : STATUS[p.status]}
             {p.attempts > 1 ? `, tried ${p.attempts} times` : ""}
           </p>
           <p className="break-words text-[13px] leading-snug text-muted-foreground">
             {p.phone} · {p.transactionId}
             {p.reference ? ` · ${p.reference}` : ""}
           </p>
-          {p.failureReason && (
+          {p.failureReason && !waiting && (
             <p className="mt-1.5 break-words text-[13px] font-medium leading-snug text-destructive">
               {p.failureReason}
             </p>
           )}
-          {stuck && (
+          {(stuck || waiting) && (
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" disabled={busy} onClick={tryAgain} className={goldPill}>
                 <RefreshCw className="h-4 w-4" aria-hidden />{" "}
                 {retry.isPending ? "Sending…" : "Try again"}
               </button>
-              <button type="button" disabled={busy} onClick={recordPaid} className={softPill}>
-                {markPaid.isPending ? "Saving…" : "I paid it myself"}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={waiting ? payMyself : recordPaid}
+                className={softPill}
+              >
+                {markPaid.isPending || hold.isPending
+                  ? "Saving…"
+                  : waiting
+                    ? "I'll pay it myself"
+                    : "I paid it myself"}
               </button>
             </div>
           )}

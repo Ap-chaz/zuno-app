@@ -76,6 +76,12 @@ function Payouts() {
             <Tile label="Paid to you" value={currency(paidOut)} />
             <Tile label="On its way" value={currency(pendingPayout)} />
           </dl>
+          {pendingPayout > 0 && (
+            <p className="mt-4 text-[14px] text-muted-foreground">
+              Payouts usually reach your M-Pesa shortly after the buyer confirms. It can take up to
+              24 hours if the payment is still clearing. We'll tell you when it's sent.
+            </p>
+          )}
           {refunds > 0 && (
             <p className="mt-4 text-[14px] text-muted-foreground">
               {currency(refunds)} went back to buyers as refunds.

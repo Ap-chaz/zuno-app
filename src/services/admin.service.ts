@@ -39,6 +39,8 @@ export interface AdminPayout {
   id: string; transactionId: string; type: "SELLER_RELEASE" | "BUYER_REFUND" | "SPLIT_SELLER" | "SPLIT_BUYER";
   amount: number; phone: string; status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "NEEDS_REVIEW";
   reference?: string; failureReason?: string; attempts: number; createdAt: string; completedAt?: string;
+  /** Set while ZUNO waits for the IntaSend balance to clear and keeps trying by itself. */
+  waitingSince?: string; nextTryAt?: string;
 }
 
 export interface AdminMetrics {
@@ -146,7 +148,14 @@ export const adminService = {
       phone: p.mpesa_number, status: p.status, reference: p.mpesa_reference ?? undefined,
       failureReason: p.failure_reason ?? undefined, attempts: n(p.attempts), createdAt: safeIso(p.created_at),
       completedAt: p.completed_at ? safeIso(p.completed_at) : undefined,
+      waitingSince: p.status === "PENDING" && p.balance_wait_since ? safeIso(p.balance_wait_since) : undefined,
+      nextTryAt: p.next_retry_at ? safeIso(p.next_retry_at) : undefined,
     }));
+  },
+  /** Stops a waiting payout so an admin can pay it by hand without ZUNO sending it too. */
+  async holdPayout(id: string) {
+    if (env.useMockApi) return mockResolve(undefined);
+    await apiClient.post(`/admin/payouts/${id}/hold`);
   },
   async retryPayout(id: string, confirmedNotPaid = false) {
     if (env.useMockApi) return mockResolve(undefined);
