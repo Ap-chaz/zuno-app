@@ -33,7 +33,8 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Zuno Escrow — Hold the money. Not the risk." },
       {
         property: "og:description",
-        content: "Pay sellers you've never met — without the leap of faith.",
+        content:
+          "Buy online in Kenya without the worry. We hold your M-Pesa payment until your order arrives.",
       },
     ],
     scripts: [{ type: "application/ld+json", children: siteFacts }],

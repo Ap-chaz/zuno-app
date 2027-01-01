@@ -112,7 +112,7 @@ export function HeroFilm() {
         <div className="absolute inset-x-0 bottom-5 flex items-center justify-center gap-2 sm:bottom-7">
           <p className="b-pill flex h-11 items-center gap-2.5 px-5 text-[14px] font-medium [@media(max-height:700px)]:max-sm:hidden">
             <span aria-hidden className="h-2 w-2 rounded-full bg-primary" />
-            Opening to a small first group
+            Now open in Kenya
           </p>
           {src && (
             <button

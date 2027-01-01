@@ -119,6 +119,14 @@ export function SiteNav() {
 
   return (
     <header className="zuno-site pointer-events-none fixed inset-x-0 top-5 z-50 sm:top-8">
+      {/* On small screens the page scrolls behind the logo, so a plain strip keeps them apart. */}
+      <div
+        aria-hidden
+        className={
+          "absolute inset-x-0 -top-5 bottom-0 -z-10 border-b border-border bg-background transition-opacity duration-200 sm:-top-8 lg:hidden " +
+          (onDark ? "opacity-0" : "opacity-100")
+        }
+      />
       <nav
         aria-label="Primary"
         className={

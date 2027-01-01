@@ -114,22 +114,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         {
           property: "og:description",
           content:
-            "Pay sellers you've never met — without the leap of faith. ZUNO holds funds until delivery is confirmed.",
+            "Buy online in Kenya without the worry. We hold your M-Pesa payment until your order arrives.",
         },
         { property: "og:type", content: "website" },
+        { property: "og:site_name", content: "Zuno Escrow" },
         { property: "og:url", content: url ?? `${SITE_URL}/` },
-        { property: "og:image", content: "https://escrowzuno.co.ke/og-image.png" },
+        { property: "og:image", content: "https://escrowzuno.co.ke/share-zuno.jpg" },
         { property: "og:image:width", content: "1200" },
         { property: "og:image:height", content: "630" },
-        { property: "og:image:alt", content: "ZUNO — Hold the money. Not the risk." },
+        {
+          property: "og:image:alt",
+          content:
+            "Zuno Escrow: we hold the money until it arrives. A buyer receives a parcel from a courier.",
+        },
         { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: "Zuno Escrow — Hold the money. Not the risk." },
         {
           name: "twitter:description",
           content:
-            "Pay sellers you've never met — without the leap of faith. ZUNO holds funds until delivery is confirmed.",
+            "Buy online in Kenya without the worry. We hold your M-Pesa payment until your order arrives.",
         },
-        { name: "twitter:image", content: "https://escrowzuno.co.ke/og-image.png" },
+        { name: "twitter:image", content: "https://escrowzuno.co.ke/share-zuno.jpg" },
       ],
       links: [
         ...(url ? [{ rel: "canonical", href: url }] : []),
